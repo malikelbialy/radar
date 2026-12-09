@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+// اختبارات RADAR كلها في أمر واحد:  node dev/test.js [--lab ../radar-lab] [--verbose]
+// بيفشل (exit 1) لو: قاعدة بطّلت تمسك حاجة كانت بتمسكها، إصلاح كسر الكود، أو إنذارات كاذبة زادت.
+const fs = require('fs'), path = require('path'), cp = require('child_process'), os = require('os');
+const K = require('../src/engine.js');
+const argv = process.argv.slice(2), verbose = argv.includes('--verbose');
+const labDir = argv.includes('--lab') ? path.resolve(argv[argv.indexOf('--lab') + 1]) : null;
+const CACHE = path.join(__dirname, '.cache');
+let failures = 0;
+const ok = (cond, msg) => { console.log((cond ? '  ✅ ' : '  ❌ ') + msg); if (!cond) failures++; };
+const walk = (root, d = root) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.name === '.git' || e.name === 'node_modules' ? [] : e.isDirectory() ? walk(root, path.join(d, e.name)) : [path.relative(root, path.join(d, e.name)).split(path.sep).join('/')]);
+
+function scanDir(root) {
+  const files = walk(root);
+  const texts = new Map(files.filter(f => K.shouldFetch(f, fs.statSync(path.join(root, f)).size)).map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]));
+  const findings = [...K.scanPaths(files)];
+  for (const [f, t] of texts) findings.push(...K.scanFile(f, t));
+  return { files, texts, findings };
+}
+
+// بيطبّق كل الإصلاحات ويتأكد إن الكود لسه بيتعمله parse، وإن الثغرات اللي اتصلحت مبتظهرش تاني
+function fixCheck(name, root) {
+  const { files, texts, findings } = scanDir(root);
+  const withFix = findings.filter(f => f.fix);
+  const { changes, skipped } = K.applyFixes(texts, withFix.map(f => f.fix.del ? { file: f.file, del: true } : { file: f.file, ...f.fix }));
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'radar-'));
+  for (const f of files) { const d = path.join(out, f); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(path.join(root, f), d); }
+  let bad = 0;
+  for (const [f, t] of changes) {
+    const d = path.join(out, f);
+    if (t === null) { fs.rmSync(d, { force: true }); continue; }
+    fs.mkdirSync(path.dirname(d), { recursive: true }); fs.writeFileSync(d, t);
+    let r = null;
+    if (/\.c?js$/.test(f)) r = cp.spawnSync('node', ['--check', d], { encoding: 'utf8' });
+    else if (/\.py$/.test(f)) r = cp.spawnSync('python3', ['-m', 'py_compile', d], { encoding: 'utf8' });
+    else if (/\.json$/.test(f)) { try { JSON.parse(t); } catch (e) { r = { status: 1, stderr: e.message }; } }
+    if (r && r.status) { bad++; console.log(`     كسر: ${f}: ${(r.stderr || '').split('\n').slice(0, 3).join(' | ')}`); }
+  }
+  const after = scanDir(out).findings;
+  const fixedKeys = new Set(withFix.map(f => f.rule + '|' + f.file));
+  const back = after.filter(f => fixedKeys.has(f.rule + '|' + f.file) && withFix.filter(x => x.rule === f.rule && x.file === f.file).length >= findings.filter(x => x.rule === f.rule && x.file === f.file).length);
+  fs.rmSync(out, { recursive: true, force: true });
+  const pct = findings.length ? Math.round(withFix.length / findings.length * 100) : 100;
+  ok(bad === 0, `${name}: الإصلاحات مكسرتش الكود (${changes.size} ملف اتعدّل، ${withFix.length}/${findings.length} ثغرة ليها إصلاح تلقائي = ${pct}%)`);
+  ok(back.length === 0, `${name}: مفيش ثغرة اتصلحت ورجعت تظهر تاني${back.length ? ' — ' + back.map(f => f.rule + '@' + f.file + ':' + f.line).join(', ') : ''}`);
+  if (skipped.length && verbose) console.log(`     ${skipped.length} إصلاح اتساب بسبب تداخل`);
+  return { findings, withFix };
+}
+
+function fetchRaw(rel) {
+  const dest = path.join(CACHE, 'corpus', rel);
+  if (fs.existsSync(dest) && fs.statSync(dest).size > 0) return fs.readFileSync(dest, 'utf8');
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  const r = cp.spawnSync('curl', ['-sfL', '-m', '20', '-o', dest, 'https://raw.githubusercontent.com/' + rel]);
+  return r.status === 0 ? fs.readFileSync(dest, 'utf8') : null;
+}
+
+console.log('\n1) ملفات الاختبار (fixtures)');
+const fx = require('./make-fixtures.js');
+const fxScan = fixCheck('fixtures', fx);
+const MUST = ['aws-key', 'stripe-live', 'ai-key', 'db-url', 'jwt-secret', 'env-file', 'sql-injection', 'cmd-injection', 'eval', 'inner-html', 'fs-open-write', 'fs-test-mode', 'rtdb-open',
+  'android-debuggable', 'ssl-proceed', 'trust-all', 'webview-file', 'ats-off', 'dart-bad-cert', 'php-eval', 'php-xss', 'unsafe-deserialize', 'tls-off', 'cors-creds', 'nosql-injection', 'path-traversal'];
+const fxRules = new Set(fxScan.findings.map(f => f.rule));
+const missing = MUST.filter(r => !fxRules.has(r));
+ok(!missing.length, `fixtures: كل القواعد الأساسية لسه بتمسك (${MUST.length - missing.length}/${MUST.length})${missing.length ? ' — ناقص: ' + missing.join(', ') : ''}`);
+
+if (labDir) {
+  console.log('\n2) المعمل (radar-lab)');
+  const key = JSON.parse(fs.readFileSync(path.join(__dirname, 'lab-key.json'), 'utf8'));
+  const { findings, texts } = scanDir(labDir);
+  const miss = key.filter(([id, file]) => id === 'dep' ? !K.parseDeps(texts).length : id === 'race' ? !findings.some(f => f.file === file && f.rule === 'race-check') : !findings.some(f => f.file === file && f.rule === id));
+  ok(!miss.length, `المعمل: ${key.length - miss.length}/${key.length} ثغرة مستخبية اتمسكت${miss.length ? ' — فاتت: ' + miss.map(m => m[0] + '@' + m[1]).join(', ') : ''}`);
+  if (verbose) for (const [id, file, d] of key) console.log('     ', miss.some(m => m[0] === id && m[1] === file) ? '❌' : '✅', id, '—', d);
+  fixCheck('المعمل', labDir);
+}
+
+console.log('\n3) مشاريع معروفة إنها فيها ثغرات (اختبار أعمى)');
+const corpus = JSON.parse(fs.readFileSync(path.join(__dirname, 'corpus.json'), 'utf8'));
+const vdir = path.join(CACHE, 'corpus');
+let vHit = 0, vAll = 0, offline = 0;
+for (const [rel, rules] of Object.entries(corpus.vulnerable)) {
+  const t = fetchRaw(rel);
+  if (t == null) { offline++; continue; }
+  const got = new Set(K.scanFile(rel, t).map(f => f.rule));
+  for (const r of rules) { vAll++; if (got.has(r)) vHit++; else console.log(`     فاتت: ${r} في ${rel}`); }
+}
+if (vAll) ok(vHit === vAll, `الاختبار الأعمى: ${vHit}/${vAll}`); else console.log('  ⚠️ مفيش نت — الاختبار الأعمى اتساب');
+
+console.log('\n4) إنذارات كاذبة على مشاريع نضيفة ومشهورة');
+let lines = 0, fps = [];
+for (const rel of corpus.clean) {
+  const t = fetchRaw(rel);
+  if (t == null) { offline++; continue; }
+  lines += t.split('\n').length;
+  fps.push(...K.scanFile(rel.replace(/^([^/]+\/){3}/, ''), t).map(f => ({ ...f, rel })));
+}
+const serious = fps.filter(f => f.sev === 'critical' || f.sev === 'high');
+ok(!serious.length, `مفيش إنذار كاذب حرج أو عالي في ${lines} سطر${serious.length ? ' — ' + serious.map(f => f.rule + '@' + f.rel + ':' + f.line).join(', ') : ''}`);
+ok(fps.length <= 3, `إجمالي الإنذارات على الكود النضيف ${fps.length} (المسموح 3)${verbose ? ' — ' + fps.map(f => f.rule).join(', ') : ''}`);
+if (vdir && !fs.existsSync(vdir)) console.log('  ⚠️ الكاش فاضي');
+
+console.log('\n5) البيلد');
+const b = cp.spawnSync('python3', [path.join(__dirname, '..', 'build.py')], { encoding: 'utf8' });
+const html = b.status === 0 ? fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8') : '';
+let parse = true;
+for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) { try { new Function(m[1]); } catch (e) { parse = false; console.log('     ', e.message); } }
+ok(b.status === 0 && parse && html.length > 0, `index.html اتبنى والسكريبتات سليمة (${Math.round(html.length / 1024)} KB، ${K.RULES.length + K.FILE_RULES.length} قاعدة، نسخة ${K.VERSION})`);
+
+console.log(failures ? `\n❌ ${failures} اختبار فشل — متعملش push` : '\n✅ كله تمام');
+process.exitCode = failures ? 1 : 0;

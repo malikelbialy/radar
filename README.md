@@ -1,23 +1,39 @@
 # RADAR 📡
 
-أداة شخصية لحساب **malikelbialy** بتفحص ريبوهات GitHub ضد الثغرات الأمنية وتصلّحها وترفع الإصلاح على نفس الريبو.
+أداة شخصية لحساب **malikelbialy**: بتفحص أي ريبو ليك على GitHub ضد الثغرات الأمنية، وبتصلّحها، وبترفع الإصلاح على نفس الريبو.
 
-**الرابط:** https://malikelbialy.github.io/radar/
+**افتحها من هنا:** https://malikelbialy.github.io/radar/
 
-## بتفحص إيه
-- **أسرار مكشوفة:** مفاتيح AWS / Stripe / OpenAI / Groq / GitHub، توكنات بوتات، روابط داتابيز بباسورد، ملفات `.env` و keystore، ومفاتيح متخبية بـ base64 أو متقسمة.
-- **ويب:** XSS (innerHTML، روابط `javascript:`)، eval، postMessage، Open Redirect، تخزين التوكن في localStorage.
-- **باك إند:** SQL / NoSQL / Command Injection، SSRF، XXE، Path Traversal، Prototype Pollution، Mass Assignment، IDOR، ReDoS، jwt.decode، أبواب خلفية، CORS، Race Conditions.
-- **Firebase:** قواعد Firestore / Realtime DB / Storage المفتوحة، تصعيد الصلاحيات (اليوزر يكتب role لنفسه)، قراءة داتا الناس.
-- **Android / iOS / Flutter:** تخطي شهادات SSL، WebView، exported components، debuggable، ATS، Keychain، SharedPreferences.
-- **المكتبات:** ثغرات معروفة (CVE) في npm و Pub و PyPI و Maven و Packagist و Go عن طريق قاعدة OSV المجانية.
+## بتمسك إيه
+- **أسرار مكشوفة:** مفاتيح AWS و Stripe و OpenAI و Groq و GitHub، وتوكنات البوتات، وروابط الداتابيز اللي فيها باسورد، وملفات `.env` و keystore، والمفاتيح المتخبية بـ base64 أو المتقسمة، والأسرار اللي ليها قيمة احتياطية في الكود.
+- **ويب:** XSS (innerHTML، روابط `javascript:`)، و eval، و postMessage، وفحص origin ممكن يتخدع، و Open Redirect، والتوكنات اللي متخزنة في localStorage.
+- **باك إند:** SQL و NoSQL و Command Injection (حتى لو الاستعلام متقسم على كذا سطر)، و SSRF، و XXE، و Path Traversal، و Prototype Pollution، و Mass Assignment، و IDOR، و ReDoS، واستخدام jwt.decode مكان verify، والأبواب الخلفية، ومقارنة المفاتيح بـ ==، و CORS، و Race Conditions.
+- **Firebase:** القواعد المفتوحة، واليوزر اللي يقدر يكتب `role: "admin"` لنفسه، وقراءة داتا الناس التانية، والرفع على Storage من غير حد للحجم.
+- **Android و iOS و Flutter:** تخطي شهادات SSL (حتى لو بشرط)، و WebView اللي بيفتح روابط deep link، والمكوّنات اللي عليها exported، و debuggable، و ATS، و Keychain، و SharedPreferences.
+- **المكتبات:** الثغرات المعروفة (CVE) في npm و Pub و PyPI و Maven و Packagist و Go، من قاعدة OSV المجانية اللي بتتحدّث لحظيًا.
 
 ## الإصلاح
-الإصلاحات الآمنة بتتعلّم أوتوماتيك، والباقي بتختاره بنفسك بعد ما تشوف الفرق. قبل أي Commit بيتعمل branch احتياطي `radar-backup-…`.
+1. **إصلاحات ثابتة (من غير AI):** حوالي 75% من الثغرات ليها إصلاح جاهز. منها: نقل المفاتيح لمتغيرات بيئة، وتحويل SQL لـ Prepared Statements، وتحويل exec لـ execFile، وفحص للروابط ضد SSRF، و CORS بقايمة دومينات مسموحة، و jwt.verify، وتأمين قواعد Firebase، ورفع نسخ المكتبات… والإصلاحات المعلّم عليها "آمن" بتبقى متحددة لوحدها.
+2. **Groq (اختياري):** الثغرات اللي مالهاش إصلاح ثابت، Groq يقترحلها إصلاح بمفتاحك المجاني. اللي بيتبعت 60 سطر حوالين الثغرة بس، وأي إصلاح بيبانلك قبل الرفع.
+3. قبل أي Commit بيتعمل branch احتياطي اسمه `radar-backup-…`، فتقدر ترجع في ثانية.
 
 ## الخصوصية
-- مفيش سيرفر: الصفحة بتكلم `api.github.com` و `api.osv.dev` بس (مقفولة بـ CSP).
-- التوكن بيفضل في المتصفح بتاعك (sessionStorage، أو localStorage لو اخترت "افتكرني").
-- الأداة بترفض أي توكن مش بتاع `malikelbialy`، ومبتلمسش غير الريبوهات اللي ليك صلاحية كتابة عليها.
+- مفيش سيرفر. الصفحة بتكلم `api.github.com` و `api.osv.dev`، و `api.groq.com` لو فعّلته، وبس (ودي متقفلة بـ CSP).
+- التوكن بيفضل في متصفحك، ومبيشتغلش غير لحساب `malikelbialy` ومع الريبوهات اللي ليك صلاحية كتابة عليها.
 
-ببلاش 100% — GitHub API + OSV + GitHub Pages.
+## بيتطور لوحده
+فيه مهمة مجدولة كل أسبوع:
+- تدوّر على أنواع ثغرات جديدة.
+- تزوّد ثغرات أصعب في المعمل `radar-lab`.
+- تضيف قواعد وإصلاحات تمسكها.
+- ومتعملش Push إلا لو كل الاختبارات نجحت. التغييرات بتتسجل في [CHANGELOG.md](CHANGELOG.md).
+
+## للتطوير
+```bash
+# بعد أي تعديل في src/
+python3 build.py
+# كل الاختبارات: الملفات التجريبية + المعمل + الاختبار الأعمى + الإنذارات الكاذبة + البيلد
+node dev/test.js --lab ../radar-lab
+# اختبار الواجهة في متصفح حقيقي (محتاج playwright)
+python3 dev/ui.py ../radar-lab
+```

@@ -1,0 +1,30 @@
+{
+  "vulnerable": {
+    "OWASP/NodeGoat/master/app/routes/contributions.js": ["eval"],
+    "OWASP/NodeGoat/master/app/routes/research.js": ["ssrf"],
+    "OWASP/NodeGoat/master/app/routes/index.js": ["open-redirect"],
+    "OWASP/NodeGoat/master/app/data/allocations-dao.js": ["nosql-where"],
+    "appsecco/dvna/master/core/appHandler.js": ["sql-injection", "cmd-injection", "open-redirect", "xxe", "eval-lib", "unsafe-deserialize"],
+    "appsecco/dvna/master/server.js": ["cookie-flags"],
+    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/AndroidManifest.xml": ["android-exported", "android-backup"],
+    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/DoLogin.java": ["android-log-secret", "android-prefs-secret"],
+    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/CryptoClass.java": ["hardcoded-crypto-key"],
+    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/MyBroadCastReceiver.java": ["world-readable"]
+  },
+  "clean": [
+    "expressjs/express/master/lib/response.js",
+    "expressjs/express/master/lib/application.js",
+    "expressjs/express/master/lib/request.js",
+    "expressjs/express/master/lib/utils.js",
+    "expressjs/session/master/index.js",
+    "jaredhanson/passport/master/lib/authenticator.js",
+    "axios/axios/v1.x/lib/core/Axios.js",
+    "lodash/lodash/main/src/merge.ts",
+    "sindresorhus/got/main/source/core/index.ts",
+    "flutter/gallery/main/lib/main.dart",
+    "flutter/samples/main/form_app/lib/src/sign_in_http.dart",
+    "firebase/friendlyeats-web/master/firestore.rules",
+    "firebase/quickstart-android/master/auth/app/src/main/AndroidManifest.xml",
+    "vercel/next.js/canary/packages/next/src/server/lib/router-server.ts"
+  ]
+}

