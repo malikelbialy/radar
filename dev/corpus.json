@@ -9,7 +9,8 @@
     "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/AndroidManifest.xml": ["android-exported", "android-backup"],
     "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/DoLogin.java": ["android-log-secret", "android-prefs-secret"],
     "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/CryptoClass.java": ["hardcoded-crypto-key"],
-    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/MyBroadCastReceiver.java": ["world-readable"]
+    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/MyBroadCastReceiver.java": ["world-readable"],
+    "oversecured/ovaa/master/app/src/main/java/oversecured/ovaa/activities/LoginActivity.java": ["intent-redirect"]
   },
   "clean": [
     "expressjs/express/master/lib/response.js",
@@ -25,6 +26,10 @@
     "flutter/samples/main/form_app/lib/src/sign_in_http.dart",
     "firebase/friendlyeats-web/master/firestore.rules",
     "firebase/quickstart-android/master/auth/app/src/main/AndroidManifest.xml",
-    "vercel/next.js/canary/packages/next/src/server/lib/router-server.ts"
+    "vercel/next.js/canary/packages/next/src/server/lib/router-server.ts",
+    "openai/openai-node/master/src/client.ts",
+    "anthropics/anthropic-sdk-typescript/main/src/client.ts",
+    "openai/openai-python/main/src/openai/_client.py",
+    "actions/checkout/main/.github/workflows/test.yml"
   ]
 }

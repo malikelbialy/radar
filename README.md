@@ -9,7 +9,9 @@
 - **ويب:** XSS (innerHTML، روابط `javascript:`)، و eval، و postMessage، وفحص origin ممكن يتخدع، و Open Redirect، والتوكنات اللي متخزنة في localStorage.
 - **باك إند:** SQL و NoSQL و Command Injection (حتى لو الاستعلام متقسم على كذا سطر)، و SSRF، و XXE، و Path Traversal، و Prototype Pollution، و Mass Assignment، و IDOR، و ReDoS، واستخدام jwt.decode مكان verify، والأبواب الخلفية، ومقارنة المفاتيح بـ ==، و CORS، و Race Conditions.
 - **Firebase:** القواعد المفتوحة، واليوزر اللي يقدر يكتب `role: "admin"` لنفسه، وقراءة داتا الناس التانية، والرفع على Storage من غير حد للحجم.
-- **Android و iOS و Flutter:** تخطي شهادات SSL (حتى لو بشرط)، و WebView اللي بيفتح روابط deep link، والمكوّنات اللي عليها exported، و debuggable، و ATS، و Keychain، و SharedPreferences.
+- **Android و iOS و Flutter:** تخطي شهادات SSL (حتى لو بشرط)، و WebView اللي بيفتح روابط deep link، والمكوّنات اللي عليها exported، و Intent Redirection، و debuggable، و ATS، و Keychain، و SharedPreferences.
+- **تطبيقات الـ AI:** مفاتيح OpenAI / Groq / Gemini اللي بتروح للمتصفح أو جوه التطبيق (`dangerouslyAllowBrowser` و `VITE_` و `NEXT_PUBLIC_` و dart-define)، ورد الموديل اللي بيوصل لـ SQL أو أوامر أو eval (Prompt Injection).
+- **GitHub Actions:** نصوص issues و PRs و artifacts و outputs جوه أوامر run، و pull_request_target.
 - **المكتبات:** الثغرات المعروفة (CVE) في npm و Pub و PyPI و Maven و Packagist و Go، من قاعدة OSV المجانية اللي بتتحدّث لحظيًا.
 
 ## الإصلاح

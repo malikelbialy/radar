@@ -34,6 +34,7 @@ function fixCheck(name, root) {
     if (/\.c?js$/.test(f)) r = cp.spawnSync('node', ['--check', d], { encoding: 'utf8' });
     else if (/\.py$/.test(f)) r = cp.spawnSync('python3', ['-m', 'py_compile', d], { encoding: 'utf8' });
     else if (/\.json$/.test(f)) { try { JSON.parse(t); } catch (e) { r = { status: 1, stderr: e.message }; } }
+    else if (/\.ya?ml$/.test(f)) r = cp.spawnSync('python3', ['-c', 'import sys\ntry:\n  import yaml\nexcept ImportError:\n  sys.exit(0)\nyaml.safe_load(open(sys.argv[1]))', d], { encoding: 'utf8' });
     if (r && r.status) { bad++; console.log(`     كسر: ${f}: ${(r.stderr || '').split('\n').slice(0, 3).join(' | ')}`); }
   }
   const after = scanDir(out).findings;
@@ -59,7 +60,8 @@ console.log('\n1) ملفات الاختبار (fixtures)');
 const fx = require('./make-fixtures.js');
 const fxScan = fixCheck('fixtures', fx);
 const MUST = ['aws-key', 'stripe-live', 'ai-key', 'db-url', 'jwt-secret', 'env-file', 'sql-injection', 'cmd-injection', 'eval', 'inner-html', 'fs-open-write', 'fs-test-mode', 'rtdb-open',
-  'android-debuggable', 'ssl-proceed', 'trust-all', 'webview-file', 'ats-off', 'dart-bad-cert', 'php-eval', 'php-xss', 'unsafe-deserialize', 'tls-off', 'cors-creds', 'nosql-injection', 'path-traversal'];
+  'android-debuggable', 'ssl-proceed', 'trust-all', 'webview-file', 'ats-off', 'dart-bad-cert', 'php-eval', 'php-xss', 'unsafe-deserialize', 'tls-off', 'cors-creds', 'nosql-injection', 'path-traversal',
+  'gha-injection', 'ai-key-client', 'llm-output-sink', 'gha-untrusted-output', 'intent-redirect'];
 const fxRules = new Set(fxScan.findings.map(f => f.rule));
 const missing = MUST.filter(r => !fxRules.has(r));
 ok(!missing.length, `fixtures: كل القواعد الأساسية لسه بتمسك (${MUST.length - missing.length}/${MUST.length})${missing.length ? ' — ناقص: ' + missing.join(', ') : ''}`);
