@@ -1,5 +1,17 @@
 # سجل تحديثات RADAR
 
+## 2026.12.19
+- **Supabase من غير RLS** (`supabase-no-rls`): أي `create table` في schema public ومفيش `enable row level security` ليه — RADAR بيدوّر في كل الـ migrations مش الملف بس، وبيفرّق بين أسماء الجداول المتشابهة. مع إصلاح تلقائي بيضيف سطر تفعيل RLS في نفس الـ migration.
+- **Policies مفتوحة في Supabase** (`supabase-open-policy`): update / delete / all شرطها `true` أو `auth.uid() is not null` أو `auth.role() = 'authenticated'` — يعني أي يوزر مسجّل يعدّل صفوف غيره. الإصلاح بيربط الشرط بعمود صاحب الصف لو مكتوب في `with check` أو في policy تانية.
+- **مفتاح service_role بتاع Supabase في التطبيق** (`supabase-key-client` و `supabase-secret`): dart-define و BuildConfig و `VITE_` / `NEXT_PUBLIC_`، ومفاتيح `sb_secret_` الجديدة، و JWT القديم لما الدور جواه `service_role` (الـ anon key مبيتمسكش).
+- **أدوات وكلاء الـ AI** (`ai-tool-sink`): Vercel AI SDK و LangChain و OpenAI Agents و PydanticAI — باراميتر بيكتبه الموديل بيوصل لـ `readFile` أو `exec` حتى لو عن طريق دالة مساعدة، مع إصلاح بيتأكد إن الملف جوه الفولدر المسموح.
+- **أوامر بتشتغل لوحدها أول ما الريبو يتفتح** (`agent-autorun`): Hooks في `.claude/settings.json` و Cursor، و Tasks بـ `runOn: folderOpen` في VS Code، و install scripts بتشغّل سكريبت مستخبي — زي ديدان npm بتاعة 2026.
+- **أدوات MCP** (`mcp-tool-sink`) بتنفذ أوامر أو بتفتح ملفات بمدخلات الموديل، و **Cloud Functions (onCall)** (`fn-no-auth`) بتكتب في الداتا من غير ما تتأكد مين بينادي — مع إصلاح تلقائي للاتنين.
+- مفاتيح جديدة: xAI و Hugging Face و Replicate و Perplexity و Cerebras و Tavily، و Paymob / Moyasar / Tap (live).
+- SQL Injection في Python بقى بيمسك f-string فيه دالة زي `{str(user_id)}` (كان فايت في Damn Vulnerable LLM Agent).
+- المعمل زاد 4 ثغرات صعبة: جدول صرف فلوس البائعين من غير RLS وجنبه جدول اسمه شبهه عليه RLS، و policy تعديل الإعلانات بـ `auth.role()`، ومفتاح service_role جوه تطبيق Flutter لرفع الصور، ووكيل دعم بـ AI SDK أداة الإيصالات فيه بتقرا `../../.env`.
+- النتايج: المعمل 40/40، والاختبار الأعمى 21/21، والإنذارات الكاذبة 2 (منخفضة) في حوالي 29,100 سطر (زودنا schema بتاع Supabase وأدوات LangChain و OpenAI Agents).
+
 ## 2026.12.11
 - **مفتاح AI في المتصفح أو جوه التطبيق** (`ai-key-client`): `dangerouslyAllowBrowser` في OpenAI / Anthropic / Groq SDK، ومتغيرات `VITE_` / `NEXT_PUBLIC_` / `EXPO_PUBLIC_` لمفاتيح AI، و `String.fromEnvironment` و `flutter_dotenv` و `BuildConfig` في Flutter و Android — كلها بتحط المفتاح في الـ bundle أو الـ APK.
 - **رد الـ AI بيتنفذ مباشرة** (`llm-output-sink`): RADAR بقى بيتابع رد الموديل (`choices[0]` و `content[0].text` و `response.text()` …) من متغير للتاني، ولو وصل لـ SQL أو `exec` / `subprocess` أو `eval` أو `innerHTML` أو `fetch` بيقول — يعني Prompt Injection بيبقى SQL Injection أو تنفيذ أوامر. شغال على JS/TS و Python.

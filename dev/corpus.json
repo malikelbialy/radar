@@ -10,7 +10,10 @@
     "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/DoLogin.java": ["android-log-secret", "android-prefs-secret"],
     "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/CryptoClass.java": ["hardcoded-crypto-key"],
     "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/MyBroadCastReceiver.java": ["world-readable"],
-    "oversecured/ovaa/master/app/src/main/java/oversecured/ovaa/activities/LoginActivity.java": ["intent-redirect"]
+    "oversecured/ovaa/master/app/src/main/java/oversecured/ovaa/activities/LoginActivity.java": ["intent-redirect"],
+    "harishsg993010/damn-vulnerable-MCP-server/main/challenges/hard/challenge9/server.py": ["mcp-tool-sink"],
+    "harishsg993010/damn-vulnerable-MCP-server/main/challenges/easy/challenge3/server.py": ["mcp-tool-sink"],
+    "WithSecureLabs/damn-vulnerable-llm-agent/main/transaction_db.py": ["sql-injection"]
   },
   "clean": [
     "expressjs/express/master/lib/response.js",
@@ -30,6 +33,14 @@
     "openai/openai-node/master/src/client.ts",
     "anthropics/anthropic-sdk-typescript/main/src/client.ts",
     "openai/openai-python/main/src/openai/_client.py",
-    "actions/checkout/main/.github/workflows/test.yml"
+    "actions/checkout/main/.github/workflows/test.yml",
+    "modelcontextprotocol/servers/main/src/filesystem/index.ts",
+    "modelcontextprotocol/servers/main/src/git/src/mcp_server_git/server.py",
+    "firebase/functions-samples/main/Node/quickstarts/callable-functions/functions/index.js",
+    "microsoft/vscode/main/.vscode/tasks.json",
+    "supabase/supabase/master/examples/slack-clone/nextjs-slack-clone/full-schema.sql",
+    "langchain-ai/langchain/master/libs/core/langchain_core/tools/base.py",
+    "openai/openai-agents-python/main/src/agents/tool.py",
+    "openai/openai-agents-js/main/packages/agents-core/src/tool.ts"
   ]
 }

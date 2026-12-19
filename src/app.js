@@ -151,6 +151,7 @@
       S.findings.push(...K.scanFile(path, text));
       if (++n % 60 === 0) { prog(2, `${n} / ${S.texts.size}`, n / S.texts.size); await new Promise(r => setTimeout(r)); }
     }
+    S.findings = K.crossCheck(S.findings, S.texts); // RLS اتفعّل في migration تانية مثلًا
     S.platforms = K.detectPlatforms(paths);
     S.fileCount = S.texts.size;
 
