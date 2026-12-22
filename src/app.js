@@ -1,6 +1,8 @@
 {
   'use strict';
-  const K = Kashef;
+  const K = Kashef, D = DeepReview;
+  const ruleById = id => D.ruleById(id) || K.ruleById(id);
+  const CATS = { ...K.CATS, logic: 'منطق وصلاحيات' };
   const OWNER = 'malikelbialy';            // RADAR شغال للحساب ده بس
   const API = 'https://api.github.com';
   const OSV = 'https://api.osv.dev/v1';
@@ -75,7 +77,7 @@
     finally { $('gateBtn').disabled = false; $('gateBtn').textContent = 'دخول'; }
   });
   $('logout').addEventListener('click', () => {
-    store.del('radar.t'); token = null; me = null; S = null;
+    Deep.stop(); store.del('radar.t'); token = null; me = null; S = null;
     ['who', 'scanBox', 'prog', 'report', 'dock'].forEach(id => show(id, false)); show('gate', true);
   });
 
@@ -116,7 +118,7 @@
   });
 
   async function scan(p) {
-    prog(0);
+    prog(0); Deep.stop(); AI.state.clear();
     const info = await gh(`/repos/${p.owner}/${p.repo}`);
     if (!info.permissions?.push) throw new GhError('ده مش ريبو ليك — RADAR بيفحص ويصلّح الريبوهات اللي عندك صلاحية تعدّل فيها بس.', 403);
     const ref = p.ref || info.default_branch;
@@ -202,7 +204,7 @@
   function visible() {
     const q = $('q').value.trim().toLowerCase(), cat = $('cat').value, hide = $('hideTests').checked;
     return S.findings.filter(f => sevOn[f.sev] && (!cat || f.cat === cat) && !(hide && f.test) &&
-      (!q || f.file.toLowerCase().includes(q) || (K.ruleById(f.rule)?.title || f.dep?.name || '').toLowerCase().includes(q)));
+      (!q || f.file.toLowerCase().includes(q) || (ruleById(f.rule)?.title || f.dep?.name || '').toLowerCase().includes(q)));
   }
   function render() {
     const F = S.findings, { score, grade } = S.result;
@@ -225,20 +227,25 @@
     $('plat').innerHTML = (S.platforms || []).map(p => `<span>${esc(p)}</span>`).join('');
     $('sevTogs').innerHTML = K.SEV_ORDER.map(s => `<button class="tog" type="button" data-s="${s}" aria-pressed="${sevOn[s]}" style="--c:${SEV_C[s]}"><i></i>${K.SEV[s].label} ${cnt(s)}</button>`).join('');
     const cats = [...new Set(F.map(f => f.cat))];
-    $('cat').innerHTML = '<option value="">كل الأنواع</option>' + cats.map(c => `<option value="${c}">${esc(K.CATS[c])} (${F.filter(f => f.cat === c).length})</option>`).join('');
+    $('cat').innerHTML = '<option value="">كل الأنواع</option>' + cats.map(c => `<option value="${c}">${esc(CATS[c])} (${F.filter(f => f.cat === c).length})</option>`).join('');
     const notes = [...S.notes];
     if (!S.isBranch) notes.push('ده مش branch (tag أو commit) — الإصلاح التلقائي مقفول، افحص branch عشان تقدر ترفع.');
     $('notes').innerHTML = notes.map(esc).join('<br>'); show('notes', notes.length > 0);
-    show('tools', F.length > 0);
+    show('tools', true);
     renderGroups(); updateDock();
   }
 
   function occHtml(f) {
-    const r = K.ruleById(f.rule);
+    const r = ruleById(f.rule);
     const head = `<header><a href="${esc(blobUrl(f.file, f.line))}" target="_blank" rel="noopener noreferrer">${esc(f.file)}${f.line ? ':' + f.line : ''}</a>
-      <span>${f.test ? '<span class="tag">ملف تست / أمثلة</span> ' : ''}${r && f.sev !== r.sev ? `<span class="pill" style="--c:${SEV_C[f.sev]}">${K.SEV[f.sev].label}</span>` : ''}</span></header>`;
+      <span>${f.test ? '<span class="tag">ملف تست / أمثلة</span> ' : ''}${f.sx ? `<span class="tag ${f.sx.verdict === 'confirmed' ? 'sure' : ''}">${f.sx.verdict === 'confirmed' ? 'اتأكدت بمراجعة تانية' : 'محتاجة عينك'}</span> ` : ''}${r && f.sev !== r.sev ? `<span class="pill" style="--c:${SEV_C[f.sev]}">${K.SEV[f.sev].label}</span>` : ''}</span></header>`;
     const src = f.snippet.length ? `<pre class="src">${f.snippet.map(l => `<span class="${l.hit ? 'hit' : ''}"><em>${l.n}</em>${esc(l.t)}</span>`).join('')}</pre>` : '';
-    return `<div class="occ" id="occ-${f.i}">${head}${src}${fixHtml(f)}${aiHtml(f)}</div>`;
+    return `<div class="occ" id="occ-${f.i}">${head}${src}${deepHtml(f)}${fixHtml(f)}${aiHtml(f)}</div>`;
+  }
+  function deepHtml(f) {
+    if (!f.sx) return '';
+    const row = (k, v) => v ? `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>` : '';
+    return `<dl class="deep">${row('المشكلة', f.sx.why)}${row('المهاجم يعمل إيه', f.sx.attack)}${row('الحل', f.sx.fix)}${row('رأي المراجعة التانية', f.sx.note)}</dl>`;
   }
   function aiHtml(f) {
     if (f.fix || !S.isBranch || !f.line || f.rule === 'dep' || !S.texts.has(f.file)) return '';
@@ -261,7 +268,7 @@
   function renderGroups() {
     const list = visible();
     if (!S.findings.length) {
-      $('groups').innerHTML = `<div class="empty"><h3>نضيف من القواعد اللي عندنا</h3><p class="hint">RADAR مالقاش أي نمط من ${K.RULES.length + K.FILE_RULES.length} قاعدة. ده مش ضمان إن الكود آمن 100% — ثغرات المنطق (مين يقدر يشوف إيه) محتاجة مراجعة بعينك.</p></div>`;
+      $('groups').innerHTML = `<div class="empty"><h3>نضيف من القواعد اللي عندنا</h3><p class="hint">RADAR مالقاش أي نمط من ${K.RULES.length + K.FILE_RULES.length} قاعدة. ده مش ضمان إن الكود آمن 100% — ثغرات المنطق (مين يقدر يشوف إيه) جرّب عليها زرار المراجعة العميقة.</p></div>`;
       return;
     }
     if (!list.length) { $('groups').innerHTML = `<div class="empty"><h3>مفيش نتايج بالفلتر ده</h3><p class="hint">غيّر الخطورة أو النوع أو امسح البحث.</p></div>`; return; }
@@ -275,10 +282,10 @@
         return `<details class="group" ${gi < 6 ? 'open' : ''}><summary><span class="pill" style="--c:${SEV_C[sev]}">${K.SEV[sev].label}</span><h3>مكتبة <span class="mono" dir="ltr">${esc(f0.dep.name)}</span> فيها ${f0.vulns.length} ثغرة معروفة</h3><span class="cnt">${esc(K.CATS.deps)}</span></summary>
           <div class="gbody">${g.map(depHtml).join('')}</div></details>`;
       }
-      const r = K.ruleById(f0.rule);
+      const r = ruleById(f0.rule);
       const shown = g.slice(0, 30);
-      return `<details class="group" ${gi < 6 ? 'open' : ''}><summary><span class="pill" style="--c:${SEV_C[sev]}">${K.SEV[sev].label}</span><h3>${esc(r.title)}</h3><span class="cnt">${g.length}×</span></summary>
-        <div class="gbody"><div class="explain"><div class="why"><b>ليه خطر</b>${esc(r.why)}</div><div class="how"><b>الحل</b>${esc(r.fix)}</div></div>
+      return `<details class="group" ${gi < 6 || f0.sx ? 'open' : ''}><summary><span class="pill" style="--c:${SEV_C[sev]}">${K.SEV[sev].label}</span><h3>${esc(r.title)}${f0.sx ? ' <span class="tag">مراجعة عميقة</span>' : ''}</h3><span class="cnt">${g.length}×</span></summary>
+        <div class="gbody">${f0.sx ? '' : `<div class="explain"><div class="why"><b>ليه خطر</b>${esc(r.why)}</div><div class="how"><b>الحل</b>${esc(r.fix)}</div></div>`}
         ${shown.map(occHtml).join('')}${g.length > shown.length ? `<p class="hint more">+ ${g.length - shown.length} مكان تاني بنفس المشكلة — استخدم البحث تشوفهم.</p>` : ''}</div></details>`;
     }).join('');
   }
@@ -369,7 +376,8 @@
   /* ---------- إصلاح بـ Groq (اختياري — بمفتاح المستخدم المجاني) ---------- */
   const AI = {
     state: new Map(), running: false,
-    cfg() { try { const c = JSON.parse(localStorage.getItem('radar.groq') || 'null'); return c && c.key ? c : null; } catch (e) { return null; } },
+    cfg() { try { const c = JSON.parse(localStorage.getItem('radar.groq') || 'null'); if (!c || !c.key) return null; return { ...c, model: AI.RETIRED[c.model] || c.model }; } catch (e) { return null; } },
+    RETIRED: { 'llama-3.3-70b-versatile': 'openai/gpt-oss-120b', 'llama-3.1-8b-instant': 'openai/gpt-oss-20b' }, // Groq وقفهم 16 أغسطس 2026
     save(c) { try { c ? localStorage.setItem('radar.groq', JSON.stringify(c)) : localStorage.removeItem('radar.groq'); } catch (e) {} },
   };
   const aiCandidates = () => S ? S.findings.filter(f => !f.fix && f.rule !== 'dep' && f.line && S.texts.has(f.file) && !AI.state.get(f.i)?.bad && S.isBranch) : [];
@@ -388,38 +396,48 @@
     if (S) { renderGroups(); updateDock(); }
   });
 
-  class AiError extends Error { constructor(m, stop) { super(m); this.stop = stop; } }
-  async function groqCall(messages) {
+  class AiError extends Error { constructor(m, stop, extra) { super(m); this.stop = stop; Object.assign(this, extra); } }
+  // Groq بيقول استنى قد إيه في الـ header أو في نص الرسالة، ولو الحد اليومي خلص مفيش فايدة من الانتظار
+  async function limitError(r) {
+    const t = await r.text().catch(() => '');
+    if (/per day|\bTPD\b|\bRPD\b/i.test(t)) return new AiError('حد Groq المجاني بتاع النهارده خلص — كمّل بكرة.', true, { daily: true });
+    const m = t.match(/try again in (?:(\d+)m)?([\d.]+)(ms|s)/i);
+    const sec = +r.headers.get('retry-after') || (m ? (+m[1] || 0) * 60 + (m[3] === 'ms' ? m[2] / 1000 : +m[2]) : 60);
+    return new AiError('وصلت لحد Groq المجاني — استنى دقيقة وجرّب تاني.', true, { retryMs: Math.min(120, sec + 1) * 1000 });
+  }
+  async function groqCall(messages, opt = {}) {
     const c = AI.cfg();
     if (!c) throw new AiError('ضيف مفتاح Groq الأول من زرار Groq فوق.', true);
-    const body = { model: c.model, messages, temperature: 0.1, max_completion_tokens: 4096, response_format: { type: 'json_object' } };
-    if (/gpt-oss/.test(c.model)) body.reasoning_effort = 'low';
-    const send = () => fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + c.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const body = { model: c.model, messages, temperature: 0.1, max_completion_tokens: opt.maxTokens || 4096, response_format: { type: 'json_object' } };
+    if (/gpt-oss/.test(c.model)) body.reasoning_effort = opt.effort || 'low';
+    const send = () => fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + c.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: opt.signal });
     let r;
-    try { r = await send(); } catch (e) { throw new AiError('مقدرناش نوصل لـ Groq — اتأكد من النت.', true); }
+    try { r = await send(); } catch (e) { if (e.name === 'AbortError') throw e; throw new AiError('مقدرناش نوصل لـ Groq — اتأكد من النت.', true); }
     if (r.status === 400) {
       const t = await r.text();
       if (/response_format|json_object|reasoning_effort/i.test(t)) { delete body.response_format; delete body.reasoning_effort; r = await send(); }
       else throw new AiError('Groq رفض الطلب: ' + t.slice(0, 160), false);
     }
     if (r.status === 401) throw new AiError('مفتاح Groq غلط أو اتلغى.', true);
-    if (r.status === 429) throw new AiError('وصلت لحد Groq المجاني — استنى دقيقة وجرّب تاني.', true);
+    if (r.status === 429) throw await limitError(r);
     if (r.status === 404) throw new AiError('الموديل ده مش متاح على Groq دلوقتي — غيّره من زرار Groq.', true);
+    if (r.status === 413) throw new AiError('الطلب أكبر من حد Groq المجاني للموديل ده — جرّب gpt-oss-120b.', false);
     if (!r.ok) throw new AiError('Groq رجّع خطأ ' + r.status, false);
     const j = await r.json();
+    opt.onUsage?.(j.usage?.total_tokens);
     const txt = j.choices?.[0]?.message?.content || '';
     try { return JSON.parse(txt); } catch (e) { const m = txt.match(/\{[\s\S]*\}/); if (m) try { return JSON.parse(m[0]); } catch (e2) {} }
     throw new AiError('Groq رد بحاجة مش مفهومة — جرّب تاني أو غيّر الموديل.', false);
   }
   async function aiFix(f) {
-    const r = K.ruleById(f.rule), text = S.texts.get(f.file);
+    const r = ruleById(f.rule), text = S.texts.get(f.file);
     const crlf = /\r\n/.test(text);
     const lines = text.split('\n').map(l => l.replace(/\r$/, ''));
     const from = Math.max(1, f.line - 30), to = Math.min(lines.length, f.line + 30);
     const win = lines.slice(from - 1, to).map((l, k) => String(from + k).padStart(5) + ' | ' + l).join('\n');
     const messages = [
       { role: 'system', content: 'You are a senior application security engineer. You fix exactly one reported vulnerability with the smallest correct change that keeps the code working and in the same style. Never invent APIs, never add placeholder values, avoid new dependencies unless there is no alternative. Reply with a single JSON object only.' },
-      { role: 'user', content: `File: ${f.file}\nVulnerability: ${r.title}\nWhy it is dangerous: ${r.why}\nRecommended fix: ${r.fix}\nFlagged line: ${f.line}\n\nCode (line numbers ${from}-${to}, format "N | code"):\n${win}\n\nReturn JSON with keys:\n- "start_line": first line number to replace (between ${from} and ${to})\n- "end_line": last line number to replace (>= start_line, <= ${to})\n- "replacement": the exact new source for those whole lines, without line numbers, keeping indentation\n- "explanation_ar": one short sentence in Egyptian Arabic describing the fix\nIf the code is already safe or you cannot fix it safely inside these lines, return {"start_line": 0, "explanation_ar": "<why>"}.` },
+      { role: 'user', content: `File: ${f.file}\nVulnerability: ${r.title}\nWhy it is dangerous: ${f.sx ? f.sx.why + ' ' + f.sx.attack : r.why}\nRecommended fix: ${f.sx ? f.sx.fix : r.fix}\nFlagged line: ${f.line}\n\nCode (line numbers ${from}-${to}, format "N | code"):\n${win}\n\nReturn JSON with keys:\n- "start_line": first line number to replace (between ${from} and ${to})\n- "end_line": last line number to replace (>= start_line, <= ${to})\n- "replacement": the exact new source for those whole lines, without line numbers, keeping indentation\n- "explanation_ar": one short sentence in Egyptian Arabic describing the fix\nIf the code is already safe or you cannot fix it safely inside these lines, return {"start_line": 0, "explanation_ar": "<why>"}.` },
     ];
     const out = await groqCall(messages);
     const a = parseInt(out.start_line, 10), b = parseInt(out.end_line, 10);
@@ -461,6 +479,100 @@
     AI.running = false; updateDock();
   });
 
+  /* ---------- المراجعة العميقة (منهج Strix على Groq المجاني) ---------- */
+  const TPM = 8000, HUNT_OUT = 3600, VERIFY_OUT = 2400; // الحد المجاني لـ gpt-oss بالتوكن في الدقيقة
+  const Deep = { ctl: null, plan: null, stop() { this.ctl?.abort(); this.ctl = null; show('deepBar', false); } };
+  const num = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`;
+
+  function deepPlan(maxRequests) {
+    const secretLines = new Map();
+    for (const f of S.findings) if (f.cat === 'secrets' && f.line) { if (!secretLines.has(f.file)) secretLines.set(f.file, new Set()); secretLines.get(f.file).add(f.line); }
+    return D.plan(S.texts, { maxRequests, secretLines, skip: K.isTestPath });
+  }
+  function drawPlan() {
+    const p = Deep.plan = deepPlan(+$('deepSize').value), n = p.packs.length;
+    $('deepGo').disabled = !n;
+    $('deepPlan').innerHTML = n
+      ? `<p>هيتراجع ${num(p.files.length, 'ملف واحد', 'ملفين', 'ملفات', 'ملف')} من ${p.total} فيهم منطق مهم، في وقت بين ${num(n, 'دقيقة', 'دقيقتين', 'دقايق', 'دقيقة')} و ${num(n * 2, 'دقيقة', 'دقيقتين', 'دقايق', 'دقيقة')}. سيب الصفحة مفتوحة.</p>
+         <details><summary>الملفات اللي هتتبعت لـ Groq</summary><ul class="mono">${p.files.map(f => `<li>${esc(f)}</li>`).join('')}</ul></details>`
+      : '<p>مفيش في الريبو ده كود فيه صلاحيات أو داتا يستاهل مراجعة عميقة.</p>';
+  }
+  $('deepBtn').addEventListener('click', () => {
+    if (!AI.cfg()) return openAi();
+    drawPlan(); $('deepDlg').showModal();
+  });
+  $('deepSize').addEventListener('change', drawPlan);
+  $('deepCancel').addEventListener('click', () => $('deepDlg').close());
+  $('deepStop').addEventListener('click', () => { Deep.ctl?.abort(); });
+  $('deepShow').addEventListener('click', () => {
+    const el = document.querySelector('.deep')?.closest('.occ');
+    if (el) { el.closest('details').open = true; el.scrollIntoView({ block: 'center' }); }
+    else { $('q').value = ''; $('cat').value = ''; K.SEV_ORDER.forEach(s => { sevOn[s] = true; }); render(); document.querySelector('.deep')?.closest('.occ').scrollIntoView({ block: 'center' }); } // الفلتر كان مخبيها
+  });
+  $('deepClose').addEventListener('click', () => show('deepBar', false));
+  $('deepGo').addEventListener('click', () => { $('deepDlg').close(); runDeep(Deep.plan); });
+
+  function sleep(ms, signal, tick) {
+    return new Promise((ok, no) => {
+      const end = Date.now() + ms;
+      const t = setInterval(() => { if (signal.aborted) { clearInterval(t); no(new DOMException('', 'AbortError')); } else if (Date.now() >= end) { clearInterval(t); ok(); } else tick?.(Math.ceil((end - Date.now()) / 1000)); }, 250);
+    });
+  }
+  async function pacedCall(messages, maxTokens, pace, signal, say) {
+    const need = Math.min(TPM, D.estimate(messages) + maxTokens);
+    for (let attempt = 0; ; attempt++) {
+      const ms = pace.wait(need);
+      if (ms) await sleep(ms, signal, s => say(`مستنيين حد Groq المجاني (${s} ث)`));
+      say('Groq بيقرا الكود');
+      let used = need;
+      try { return await groqCall(messages, { maxTokens, signal, effort: attempt ? 'low' : 'medium', onUsage: n => { if (n) used = n; } }); }
+      catch (e) {
+        if (e.name === 'AbortError' || e.daily || attempt >= 2 || (e.stop && !e.retryMs)) throw e;
+        if (e.retryMs) { used = 0; await sleep(e.retryMs, signal, s => say(`Groq طلب نستنى (${s} ث)`)); }
+      } finally { if (used) pace.spend(used); }
+    }
+  }
+  async function runDeep(plan) {
+    const s = S, ctl = Deep.ctl = new AbortController(), pace = D.pacer(TPM);
+    const cut = s.findings.findIndex(f => f.sx); // مراجعة قديمة على نفس التقرير بتتشال الأول
+    if (cut >= 0) { for (let i = cut; i < s.findings.length; i++) { s.selected.delete(i); AI.state.delete(i); } s.findings.length = cut; render(); }
+    const total = plan.packs.length;
+    let done = 0, failed = 0, end = '';
+    show('deepBar', true); show('deepStop', true); show('deepClose', false); show('deepShow', false); $('deepBtn').disabled = true; $('deepBar').classList.remove('bad');
+    for (const pack of plan.packs) {
+      const say = t => { if (Deep.ctl === ctl) { $('deepMsg').textContent = `جزء ${done + failed + 1} من ${total}: ${t}`; $('deepMeter').style.width = Math.round((done + failed) / total * 100) + '%'; } };
+      try {
+        const hunt = await pacedCall(D.huntMessages(pack), HUNT_OUT, pace, ctl.signal, say);
+        let found = D.parseHunt(hunt, pack, s.texts, s.findings);
+        if (found.length) {
+          try { found = D.applyVerdicts(await pacedCall(D.verifyMessages(pack, found), VERIFY_OUT, pace, ctl.signal, t => say(t + ' تاني عشان يتأكد')), pack, found); }
+          catch (e) { addDeep(s, found); throw e; } // اللي اتلقى بيتعرض كـ "محتاجة عينك"
+        }
+        addDeep(s, found); done++;
+      } catch (e) {
+        if (e.name === 'AbortError') { end = 'المراجعة وقفت'; break; }
+        failed++;
+        if (e.stop) { end = e.message; break; }
+      }
+    }
+    if (Deep.ctl !== ctl) { if (S === s) $('deepBtn').disabled = false; return; } // بدأ فحص جديد
+    Deep.ctl = null; $('deepBtn').disabled = false;
+    const deep = s.findings.filter(f => f.sx), sure = deep.filter(f => f.sx.verdict === 'confirmed').length;
+    $('deepMeter').style.width = '100%';
+    $('deepBar').classList.toggle('bad', !!end || failed > 0);
+    $('deepMsg').textContent = `${end ? end + '. ' : ''}خلص ${done} من ${total}. ` +
+      (deep.length ? `لقينا ${num(deep.length, 'ثغرة منطق', 'ثغرتين منطق', 'ثغرات منطق', 'ثغرة منطق')} (المتأكد منه: ${sure}).` : done ? 'مفيش ثغرات منطق جديدة في اللي اتراجع.' : 'مفيش حاجة اتراجعت.') +
+      (failed && !end ? ` ${num(failed, 'جزء', 'جزئين', 'أجزاء', 'جزء')} Groq مردش عليهم صح.` : '') +
+      (plan.full < plan.total ? ` ${plan.total - plan.full} ملف متراجعوش بالكامل.` : '');
+    show('deepStop', false); show('deepClose', true); show('deepShow', deep.length > 0);
+  }
+  function addDeep(s, found) {
+    if (!found.length || S !== s) return;
+    for (const f of found) { f.i = s.findings.length; s.findings.push(f); }
+    s.result = K.score(s.findings.filter(f => !f.sx || f.sx.verdict === 'confirmed')); // اللي لسه محتاج مراجعة مبينزّلش الدرجة
+    render();
+  }
+
   /* ---------- التصدير ---------- */
   function markdown() {
     const F = S.findings;
@@ -468,7 +580,7 @@
       K.SEV_ORDER.map(s => `${K.SEV[s].label}: ${F.filter(f => f.sev === s).length}`).join(' · ') + '\n\n';
     for (const s of K.SEV_ORDER) for (const f of F.filter(x => x.sev === s)) {
       if (f.rule === 'dep') md += `- **[${K.SEV[s].label}]** مكتبة \`${f.dep.name}@${f.dep.version}\` (${f.dep.eco}) — ${f.vulns.map(v => v.id).join(', ')}${f.fixedAll ? ` — حدّث لـ ${f.fixedAll}` : ''}\n`;
-      else { const r = K.ruleById(f.rule); md += `- **[${K.SEV[s].label}]** ${r.title} — \`${f.file}${f.line ? ':' + f.line : ''}\`\n  - الحل: ${r.fix}\n`; }
+      else { const r = ruleById(f.rule); md += `- **[${K.SEV[s].label}]** ${r.title} — \`${f.file}${f.line ? ':' + f.line : ''}\`${f.sx ? (f.sx.verdict === 'confirmed' ? ' (اتأكدت بمراجعة تانية)' : ' (محتاجة مراجعة بعينك)') + `\n  - المشكلة: ${f.sx.why}\n  - الهجوم: ${f.sx.attack}` : ''}\n  - الحل: ${f.sx ? f.sx.fix : r.fix}\n`; }
     }
     return md;
   }

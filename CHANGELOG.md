@@ -1,5 +1,11 @@
 # سجل تحديثات RADAR
 
+## 2026.12.22
+- **مراجعة عميقة للمنطق والصلاحيات** بمنهج [Strix](https://github.com/usestrix/strix): 13 دليل مراجعة، ومراجعة تانية بتحاول تكدّب كل نتيجة، ورفض أي نتيجة دليلها مش موجود في الكود. شغالة على Groq المجاني في حدود 8,000 توكن في الدقيقة، والمفاتيح بتتغطى قبل الإرسال.
+- شيلنا `llama-3.3-70b-versatile` و `llama-3.1-8b-instant` لأن Groq وقفهم في 16 أغسطس 2026، واللي كان مختارهم بيتحوّل للبديل لوحده. وضفنا `qwen/qwen3.8-27b`.
+- رسالة حد Groq بقت بتفرّق بين حد الدقيقة وحد اليوم.
+- رسايل Groq من فحص قديم مبقتش تظهر على ثغرات فحص جديد.
+
 ## 2026.12.19
 - **Supabase من غير RLS** (`supabase-no-rls`): أي `create table` في schema public ومفيش `enable row level security` ليه — RADAR بيدوّر في كل الـ migrations مش الملف بس، وبيفرّق بين أسماء الجداول المتشابهة. مع إصلاح تلقائي بيضيف سطر تفعيل RLS في نفس الـ migration.
 - **Policies مفتوحة في Supabase** (`supabase-open-policy`): update / delete / all شرطها `true` أو `auth.uid() is not null` أو `auth.role() = 'authenticated'` — يعني أي يوزر مسجّل يعدّل صفوف غيره. الإصلاح بيربط الشرط بعمود صاحب الصف لو مكتوب في `with check` أو في policy تانية.

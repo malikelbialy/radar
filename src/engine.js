@@ -1,7 +1,7 @@
 /* RADAR — محرك الفحص والإصلاح (بدون أي خدمة مدفوعة) */
 const Kashef = (() => {
   'use strict';
-  const VERSION = '2026.12.19';
+  const VERSION = '2026.12.22';
 
   const SEV = {
     critical: { w: 20, rank: 0, label: 'حرجة' },

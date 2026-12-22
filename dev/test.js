@@ -102,7 +102,44 @@ ok(!serious.length, `مفيش إنذار كاذب حرج أو عالي في ${li
 ok(fps.length <= 3, `إجمالي الإنذارات على الكود النضيف ${fps.length} (المسموح 3)${verbose ? ' — ' + fps.map(f => f.rule).join(', ') : ''}`);
 if (vdir && !fs.existsSync(vdir)) console.log('  ⚠️ الكاش فاضي');
 
-console.log('\n5) البيلد');
+console.log('\n5) المراجعة العميقة (منهج Strix)');
+{
+  const D = require('../src/strix.js');
+  const code = `const router = require('express').Router();
+const STRIPE = 'sk_live_FAKEFAKEFAKEFAKE1234';
+router.get('/:id/export', requireUser, async (req, res) => {
+  const order = await Orders.findById(req.params.id);
+  res.json(order);
+});
+router.post('/refund', requireUser, async (req, res) => {
+  await wallet.add(req.user.id, req.body.amount);
+  res.json({ ok: true });
+});
+module.exports = router;`;
+  const texts = new Map([['server/routes/orders.js', code], ['server/app.js', "app.use('/orders', requireLogin, require('./routes/orders'));"], ['README.md', 'admin price']]);
+  const p = D.plan(texts), pack = p.packs[0], msgs = D.huntMessages(pack);
+  const sent = msgs.map(m => m.content).join('\n');
+  ok(p.files.includes('server/routes/orders.js') && !p.files.includes('README.md'), 'بيختار ملفات المنطق ويسيب الباقي');
+  ok(!sent.includes('FAKEFAKE') && sent.includes('4 |   const order'), 'المفاتيح بتتغطى قبل الإرسال وأرقام السطور سليمة');
+  const item = (o) => ({ type: 'business', file: 'server/routes/orders.js', line: 7, evidence: 'await wallet.add(req.user.id, req.body.amount);', severity: 'critical', why_ar: 'أي يوزر يزود رصيده', attack_ar: 'يبعت amount كبير', fix_ar: 'احسب المبلغ من الطلب', ...o });
+  const known = [{ rule: 'idor', file: 'server/routes/orders.js', line: 4 }];
+  const found = D.parseHunt({ findings: [item({}), item({ evidence: 'db.dropEverything(req.body)' }), item({ type: 'idor', line: 4, evidence: 'const order = await Orders.findById(req.params.id);' }), item({ file: 'nope.js' }), item({ severity: 'huge' })] }, pack, texts, known);
+  ok(found.length === 1 && found[0].line === 8, 'بيرفض الدليل المخترع والمكرر، ويصحح رقم السطر من الدليل');
+  ok(D.parseHunt(null, pack, texts, []).length === 0 && D.parseHunt({ findings: 'x' }, pack, texts, []).length === 0, 'رد الموديل البايظ مبيوقعش حاجة');
+  const clone = () => JSON.parse(JSON.stringify(found));
+  ok(D.applyVerdicts({ verdicts: [{ n: 1, verdict: 'ruled_out', control: 'if (!isOwner) return;' }] }, pack, clone()).length === 1, 'الاستبعاد من غير سطر حماية حقيقي مبيتقبلش');
+  ok(D.applyVerdicts({ verdicts: [{ n: 1, verdict: 'ruled_out', control: "router.post('/refund', requireUser," }] }, pack, clone()).length === 0, 'الاستبعاد بسطر موجود فعلًا بيتقبل');
+  const v = D.applyVerdicts({ verdicts: [{ n: 1, verdict: 'confirmed', severity: 'high' }] }, pack, clone())[0];
+  ok(v.sx.verdict === 'confirmed' && v.sev === 'high', 'المراجعة التانية بتأكد وبتنزّل الخطورة');
+  let clock = 0; const pace = D.pacer(8000, () => clock);
+  pace.spend(7000); clock = 10000;
+  ok(pace.wait(500) === 0 && pace.wait(3000) === 50500 && (clock = 61000, pace.wait(7000)) === 0, 'مبيعديش 8000 توكن في الدقيقة');
+  const big = new Map([['api/big.js', Array.from({ length: 6000 }, (_, i) => i % 40 ? `  total += price * qty${i}; // order` : '').join('\n')], ...texts]);
+  const bp = D.plan(big, { maxRequests: 6 });
+  ok(bp.packs.length <= 6 && bp.files.length >= 2 && bp.full < bp.total && bp.packs.every(k => D.estimate(D.huntMessages(k)) + 3600 <= 8000), 'الملف الكبير بيتقسم على قد الحد ومبياكلش كل الطلبات');
+}
+
+console.log('\n6) البيلد');
 const b = cp.spawnSync('python3', [path.join(__dirname, '..', 'build.py')], { encoding: 'utf8' });
 const html = b.status === 0 ? fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8') : '';
 let parse = true;

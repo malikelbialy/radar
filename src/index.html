@@ -203,9 +203,19 @@ select.field{width:auto}
       <select class="field" id="cat" aria-label="النوع"></select>
       <input class="field grow" id="q" type="search" placeholder="دوّر في اسم ملف أو ثغرة" aria-label="بحث">
       <label class="check hint" style="min-height:40px"><input type="checkbox" id="hideTests"> اخفي ملفات التست والأمثلة</label>
+      <button class="btn deepbtn" id="deepBtn" type="button">مراجعة عميقة</button>
       <button class="btn" id="aiBtn" type="button">Groq</button>
       <button class="btn" id="copyMd" type="button">انسخ التقرير</button>
       <button class="btn" id="dlMd" type="button">نزّل التقرير</button>
+    </div>
+    <div class="deepbar" id="deepBar" hidden>
+      <p id="deepMsg" role="status"></p>
+      <div class="deepacts">
+        <button class="btn" id="deepShow" type="button" hidden>اعرض النتايج</button>
+        <button class="btn" id="deepStop" type="button">وقّف</button>
+        <button class="btn" id="deepClose" type="button" hidden>إخفاء</button>
+      </div>
+      <div class="meter"><i id="deepMeter"></i></div>
     </div>
     <p class="err" id="notes" hidden></p>
     <div id="groups"></div>
@@ -249,6 +259,21 @@ pre.src em{font-style:normal;color:var(--mute);display:inline-block;min-width:3.
 .aibar .msg.bad{color:var(--red)}
 .tag.ai{color:var(--blue);border-color:var(--blue)}
 .more{margin:4px 0 0}
+.deep{margin:0;padding:12px;display:grid;gap:8px;border-top:1px dashed var(--line);font-size:15px}
+.deep div{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:12px}
+.deep dt{color:var(--mute);font-size:14px}
+.deep dd{margin:0;overflow-wrap:anywhere}
+.tag.sure{color:var(--red);border-color:var(--red)}
+.deepbtn{border-color:var(--red);color:var(--red)}
+.deepbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.deepacts{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:600px){.deepbar{grid-template-columns:1fr!important}}
+.deepbar p{margin:0;font-variant-numeric:tabular-nums}
+.deepbar.bad p{color:var(--red)}
+.deepbar .meter{grid-column:1/-1;max-width:none;margin:0}
+#deepPlan ul{margin:8px 0 0;padding:0;list-style:none;font-size:13px;direction:ltr;text-align:left;max-height:180px;overflow:auto;overflow-wrap:anywhere}
+#deepPlan summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--blue)}
+@media(max-width:600px){.deep div{grid-template-columns:1fr;gap:0}}
 .empty{padding:48px 0;text-align:center}
 .empty h3{font-size:24px;margin:0 0 8px}
 .vulns{list-style:none;padding:0;margin:0;font-size:14px}
@@ -314,15 +339,14 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
     <header><h2 id="aiTitle">إصلاح بـ Groq (اختياري)</h2></header>
     <div class="body">
       <p style="margin-top:0">الثغرات اللي مالهاش إصلاح ثابت، Groq يكتبلها إصلاح وأنت تراجعه قبل ما يترفع. المفتاح مجاني من <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com/keys</a> وبيتخزن على الجهاز ده بس.</p>
-      <p class="warn">اللي بيتبعت لـ Groq: اسم الملف و60 سطر حوالين الثغرة بس — مش الريبو كله. لو الريبو فيه كود سري لعميل متستخدموش.</p>
+      <p class="warn">في الإصلاح بيتبعت لـ Groq اسم الملف و60 سطر حوالين الثغرة بس. المراجعة العميقة بتبعت ملفات كاملة، وبتوريك أساميها قبل ما تبدأ. لو الريبو فيه كود سري لعميل متستخدموش.</p>
       <label class="hint" for="aiKey">Groq API key</label>
       <input class="field mono" id="aiKey" type="password" dir="ltr" placeholder="gsk_…" autocomplete="off" spellcheck="false">
       <label class="hint" for="aiModel" style="display:block;margin-top:12px">الموديل</label>
       <select class="field" id="aiModel" style="width:100%">
         <option value="openai/gpt-oss-120b">openai/gpt-oss-120b — الأدق في الكود</option>
-        <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile</option>
+        <option value="qwen/qwen3.8-27b">qwen/qwen3.8-27b</option>
         <option value="openai/gpt-oss-20b">openai/gpt-oss-20b — أسرع</option>
-        <option value="llama-3.1-8b-instant">llama-3.1-8b-instant — الأسرع</option>
       </select>
       <p class="err" id="aiErr" role="alert" hidden></p>
     </div>
@@ -333,8 +357,32 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
   </form>
 </dialog>
 
+<dialog id="deepDlg" aria-labelledby="deepTitle">
+  <div class="dlg">
+    <header><h2 id="deepTitle">مراجعة عميقة للمنطق والصلاحيات</h2></header>
+    <div class="body">
+      <p style="margin-top:0">Groq بيقرا الكود ويدوّر على اللي القواعد مبتشوفهوش: مين يقدر يوصل لداتا غيره، ومين يغيّر سعر أو رصيد. وبعدها مراجعة تانية بتحاول تكدّب كل نتيجة قبل ما تتأكد. المنهج من <a href="https://github.com/usestrix/strix" target="_blank" rel="noopener noreferrer">Strix</a>.</p>
+      <label class="hint" for="deepSize">حجم المراجعة</label>
+      <select class="field" id="deepSize" style="width:100%">
+        <option value="4">سريعة: أهم 4 أجزاء</option>
+        <option value="8" selected>عادية: أهم 8 أجزاء</option>
+        <option value="14">واسعة: 14 جزء، بتاكل معظم حد اليوم</option>
+      </select>
+      <div id="deepPlan" aria-live="polite"></div>
+      <p class="warn" style="margin-bottom:0">الملفات دي بتروح لـ Groq كاملة. المفاتيح والباسوردات اللي RADAR بيعرف شكلها بتتغطى قبل الإرسال. لو كود العميل ممنوع يطلع برّه، متستخدمهاش.</p>
+    </div>
+    <footer>
+      <button class="btn" id="deepCancel" type="button">رجوع</button>
+      <button class="btn primary" id="deepGo" type="button">ابدأ المراجعة</button>
+    </footer>
+  </div>
+</dialog>
+
 <script>
 /*ENGINE*/
+</script>
+<script>
+/*STRIX*/
 </script>
 <script>
 /*APP*/

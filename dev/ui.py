@@ -35,10 +35,21 @@ def osv(route):
         return route.fulfill(status=200, content_type='application/json', body=json.dumps({'results': [{'vulns': [{'id': VULN[x['package']['name']]}]} if x['package']['name'] in VULN else {} for x in q]}))
     vid = req.url.rsplit('/', 1)[1]; n, fx, sev, summ = FIX[vid]
     return route.fulfill(status=200, content_type='application/json', body=json.dumps({'id': vid, 'summary': summ, 'database_specific': {'severity': sev}, 'affected': [{'package': {'name': n}, 'ranges': [{'events': [{'introduced': '0'}, {'fixed': fx}]}]}]}))
-groq_calls = []
+groq_calls = []; deep_calls = []
 def groq(route):
     body = json.loads(route.request.post_data); groq_calls.append(body['model'])
     prompt = body['messages'][1]['content']
+    R = lambda o: route.fulfill(status=200, content_type='application/json', body=json.dumps({'usage': {'total_tokens': 50}, 'choices': [{'message': {'content': json.dumps(o)}}]}))
+    if 'Return {"findings"' in prompt:
+        deep_calls.append('hunt')
+        if len(deep_calls) == 1: return route.fulfill(status=429, headers={'retry-after': '1'}, content_type='application/json', body='{"error":{"message":"Rate limit reached on tokens per minute (TPM). Please try again in 1.2s."}}')
+        fs = []
+        m = re.search(r"^(\d+) \| (router\.post\('/coupons/redeem'.*)$", prompt, re.M)
+        if m: fs = [{'type': 'business', 'file': 'server/src/routes/orders.js', 'line': int(m.group(1)), 'evidence': m.group(2), 'severity': 'high', 'why_ar': 'الكوبون مش مربوط بيوزر <img src=x onerror=alert(1)>', 'attack_ar': 'يجرب أكواد لحد ما يلاقي كوبون غيره', 'fix_ar': 'اربط الكوبون بصاحبه وحدد عدد المحاولات'},
+                    {'type': 'business', 'file': 'server/src/routes/orders.js', 'line': 3, 'evidence': 'this line does not exist', 'severity': 'critical', 'why_ar': 'مخترعة'}]
+        return R({'findings': fs})
+    if 'Return {"verdicts"' in prompt:
+        deep_calls.append('verify'); return R({'verdicts': [{'n': 1, 'verdict': 'confirmed', 'severity': 'high', 'note_ar': 'المسار كله ظاهر في الكود'}]})
     ln = int(re.search(r'Flagged line: (\d+)', prompt).group(1))
     code = re.search(r'^\s*' + str(ln) + r' \| (.*)$', prompt, re.M).group(1)
     res = {'start_line': ln, 'end_line': ln, 'replacement': code + ' // fixed by groq', 'explanation_ar': 'اتصلحت تجريبيًا'}
@@ -71,7 +82,19 @@ with sync_playwright() as p:
         pg.screenshot(path=str(out / f'{name}-2-report.png'))
         pg.screenshot(path=str(out / f'{name}-3-full.png'), full_page=True)
         n_ai = pg.locator('[data-ai]').count()
+        pg.click('#deepBtn'); pg.wait_for_selector('#aiDlg[open]'); pg.click('#aiCancel')  # من غير مفتاح بيطلب المفتاح الأول
         pg.click('#aiBtn'); pg.wait_for_selector('#aiDlg[open]'); pg.fill('#aiKey', 'gsk_' + 'b' * 40); pg.click('#aiSave')
+        deep_calls.clear()
+        pg.click('#deepBtn'); pg.wait_for_selector('#deepDlg[open]'); pg.screenshot(path=str(out / f'{name}-6-deep-dialog.png'))
+        print(name, 'deep plan:', pg.inner_text('#deepPlan p'))
+        pg.click('#deepGo'); pg.wait_for_timeout(400); print(name, 'deep running:', pg.inner_text('#deepMsg'))
+        pg.wait_for_selector('#deepClose:not([hidden])', timeout=30000)
+        print(name, 'deep done:', pg.inner_text('#deepMsg'), '|', deep_calls)
+        assert pg.locator('.deep').count() == 1 and pg.locator('.deep img').count() == 0 and pg.locator('.tag.sure').count() == 1, 'deep findings'
+        pg.screenshot(path=str(out / f'{name}-6b-deep-bar.png')); pg.click('#deepShow'); assert pg.locator('.deep').is_visible(); pg.screenshot(path=str(out / f'{name}-7-deep.png'))
+        assert pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal scroll'
+        pg.click('#deepBtn'); pg.click('#deepGo'); pg.wait_for_selector('#deepClose:not([hidden])', timeout=30000)
+        assert pg.locator('.deep').count() == 1, 'rerun must replace old deep findings'
         pg.locator('[data-ai]').first.click(); pg.wait_for_timeout(500)
         print(name, 'ai buttons', n_ai, '| after one:', pg.locator('.tag.ai').count(), 'groq fixes')
         print(name, 'aiAll:', pg.inner_text('#aiAll'))
