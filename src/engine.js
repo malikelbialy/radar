@@ -1,7 +1,7 @@
 /* RADAR — محرك الفحص والإصلاح (بدون أي خدمة مدفوعة) */
 const Kashef = (() => {
   'use strict';
-  const VERSION = '2026.12.19';
+  const VERSION = '2026.12.25';
 
   const SEV = {
     critical: { w: 20, rank: 0, label: 'حرجة' },
@@ -26,7 +26,7 @@ const Kashef = (() => {
 
   /* ---------- اختيار الملفات ---------- */
   const SKIP_DIR = /(^|\/)(node_modules|\.git|vendor|Pods|build|dist|out|\.dart_tool|\.gradle|\.idea|\.vscode|coverage|\.next|\.nuxt|\.expo|bower_components|__pycache__|\.?venv|Carthage|DerivedData|\.fvm|\.pub-cache|\.symlinks|ephemeral)\//;
-  const SCAN_EXT = /\.(m?js|cjs|jsx|ts|tsx|vue|svelte|astro|html?|php\d?|py|java|kt|kts|swift|m|mm|h|dart|xml|plist|rules|json|ya?ml|properties|gradle|rb|go|cs|sh|toml|ini|cfg|conf|txt|lock|mod|sql)$/i;
+  const SCAN_EXT = /\.(m?js|cjs|jsx|ts|tsx|vue|svelte|astro|html?|php\d?|py|java|kt|kts|swift|m|mm|h|dart|xml|plist|rules|json|ya?ml|properties|gradle|rb|go|cs|sh|toml|ini|cfg|conf|txt|lock|mod|sql|tf)$/i;
   const SCAN_NAME = /(^|\/)(\.env(\.[\w.-]+)?|\.gitignore|Dockerfile|Podfile)$/;
   const SKIP_FILE = /\.min\.(js|css)$|\.(g|freezed|gr|mocks)\.dart$|\.map$|(^|\/)(yarn\.lock|pnpm-lock\.yaml|Podfile\.lock|Cargo\.lock|Gemfile\.lock)$/i;
   const DEP_FILES = /(^|\/)(package\.json|package-lock\.json|pubspec\.yaml|pubspec\.lock|requirements\.txt|composer\.lock|build\.gradle(\.kts)?|go\.mod)$/;
@@ -861,6 +861,28 @@ const Kashef = (() => {
       files: /\.(m?js|cjs|ts|py)$/i,
       mre: /(?<![\w$.])((?:[A-Za-z_$][\w$]*\.)*)(exec|execSync|eval|Function|system|popen|getoutput|getstatusoutput|check_output|check_call|Popen|call|run|spawn|spawnSync|execFile|execFileSync|open|readFile|readFileSync|writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|rm|rmSync|createReadStream|createWriteStream)\s*\(([^;\n]{0,300})/g,
       when: (m, l, ctx) => mcpSink(m, ctx, 'ai') },
+    /* ===== طبقة 2026.12.25: Remote Config و OIDC بتاع GitHub و SSRF من أدوات الـ AI ===== */
+    { id: 'remote-config-secret', cat: 'firebase', sev: 'high',
+      title: 'مفتاح سري متخزن في Firebase Remote Config',
+      why: 'قيم Remote Config بتتبعت لأي نسخة من التطبيق، وأي حد معاه الـ API key والـ App ID (موجودين في أي APK أو موقع) يطلب كل القيم من endpoint ‏firebase:fetch في ثانية. يعني تغيير المفتاح من الكونسول مش بيخبّيه — بيوزّعه على الكل.',
+      fix: 'امسح المفتاح من Remote Config وغيّره فورًا. نادي Groq / OpenAI / بوابة الدفع من Cloud Function أو سيرفر فيه المفتاح، والتطبيق يكلّم الـ function بعد تسجيل الدخول. خلّي Remote Config للإعدادات العامة بس (نصوص، أرقام، تشغيل وإيقاف ميزة).',
+      files: /\.(dart|kt|kts|java|swift|m?js|cjs|jsx|ts|tsx|vue|svelte)$|(^|\/)[^/]*remote[_-]?config[^/]*\.(json|xml|plist)$/i,
+      mre: /\b([A-Za-z_$][\w$]*(?:\s*[?!]?\.\s*[A-Za-z_$][\w$]*(?:\(\))?)*)\s*[?!]?\.\s*(getString|getValue|getInt|getBool|getBoolean|getDouble|getLong|getJSON|getNumber|configValue)\s*\(\s*(?:forKey\s*:\s*)?([^()\n]{1,120}?)\s*\)|(?<![\w$.])(getString|getValue|getNumber|getBoolean)\s*\(\s*[\w$.]+\s*,\s*([^()\n]{1,120}?)\s*\)|\b(remoteConfig|rc|config|_rc)\s*\[\s*("[^"\n]+"|[\w.]+)\s*\]|"([\w.-]+)"\s*:\s*\{\s*"defaultValue"|<key>\s*([\w.-]+)\s*<\/key>/g,
+      when: (m, l, ctx) => rcSecret(m, ctx) },
+    { id: 'oidc-trust-wide', cat: 'ci', sev: 'critical',
+      title: 'Role في AWS بيثق في GitHub Actions من غير ما يحدد الريبو أو الفرع (OIDC)',
+      why: 'الـ trust policy دي بتدّي مفاتيح AWS لأي workflow الـ sub بتاعه يطابق الشرط. من غير شرط sub أو بـ repo:org/* أي ريبو (أو أي ريبو في الـ org، حتى لو حد سرق توكن مطوّر واحد أو عمل ريبو تجريبي) ياخد الـ Role وينشر أو يمسح أو يقرا أسرارك — ده بالظبط اللي حصل في هجوم UNC6426 بعد ديدان npm.',
+      fix: 'استخدم StringEquals مع token.actions.githubusercontent.com:sub بقيمة محددة: repo:<org>/<repo>:ref:refs/heads/main أو repo:<org>/<repo>:environment:production، وحط protection rules على الـ environment.',
+      files: /\.(tf|json|ya?ml|template|m?js|cjs|ts)$/i,
+      mre: /sts:AssumeRoleWithWebIdentity|\bnew\s+(?:iam\.)?(?:OpenIdConnectPrincipal|WebIdentityPrincipal|FederatedPrincipal)\s*\(/g,
+      when: (m, l, ctx) => { const o = oidcTrust(m, ctx); return o ? o.sev : false; } },
+    { id: 'tool-ssrf', cat: 'backend', sev: 'high',
+      title: 'أداة AI أو MCP بتفتح أي رابط الموديل يكتبه (SSRF)',
+      why: 'الرابط بيكتبه الموديل، والموديل بيتأثر برسالة اليوزر أو صفحة بيقراها. يكفي "استورد المنتج من http://169.254.169.254/latest/meta-data/iam/security-credentials/" — والسيرفر يجيب مفاتيح السحابة أو صفحات داخلية (localhost، الداتابيز، الأدمن) ويرجّعها في الشات. فحص http/https أو z.string().url() مش حماية.',
+      fix: 'قبل الطلب: حل الدومين وارفض أي IP داخلي (127.x و 10.x و 192.168.x و 169.254.x و ::1)، والأحسن قايمة دومينات مسموحة، ووقّف redirect: "follow" أو افحص كل تحويلة.',
+      files: /\.(m?js|cjs|ts|py)$/i,
+      mre: /(?<![\w$.])((?:[A-Za-z_$][\w$]*\.)*)(fetch|axios|got|needle|superagent|ky|get|post|put|patch|head|request|urlopen|goto)\s*\(([^;\n]{0,300})/g,
+      when: (m, l, ctx) => toolSsrf(m, ctx) },
   ];
 
   // ملفات خطر وجودها في الريبو أصلًا (من غير ما نقراها)
@@ -1200,6 +1222,173 @@ const Kashef = (() => {
     const ref = new RegExp('(?<![\\w$.])(' + [...names].map(n => n.replace(/\$/g, '\\$')).join('|') + ')\\b');
     if (!ref.test(args)) return false;
     return kind === 'cmd' ? 'critical' : 'high';
+  }
+
+  // SSRF من أداة: الرابط (أول argument) جاي من باراميتر بيكتبه الموديل
+  const TOOL_SSRF_GUARD = /radarSafeUrl|_radar_safe_url|ALLOWED_(?:HOSTS|DOMAINS|ORIGINS)|allowed(?:Hosts|Domains|Origins)|isPrivate(?:Ip|IP|Address)?\b|is_private\b|is_global\b|ipaddr|request-filtering-agent|ssrf-req-filter|ssrfFilter|\.hostname\s*(?:===|!==|==|!=)|\.hostname\.endsWith|\.netloc\s*(?:in|not\s+in|==|!=)|\.hostname\s+(?:in|not\s+in)\b/;
+  function ssrfSink(q, fn, py) {
+    if (py) {
+      if (/^(get|post|put|patch|head|request)$/.test(fn)) return /^(requests|httpx|session|aiohttp|client|http_client|s)\.$/i.test(q);
+      if (fn === 'urlopen') return /^(|urllib\.request\.|request\.)$/.test(q);
+      if (fn === 'goto') return /(^|\.)page\.$/.test(q);
+      return false;
+    }
+    if (q === '') return /^(fetch|axios|got|needle|superagent|ky|request)$/.test(fn);
+    if (/^(axios|got|ky|needle|superagent|undici|request)\.$/.test(q)) return /^(get|post|put|patch|head|request)$/.test(fn);
+    if (/^(http|https)\.$/.test(q)) return /^(get|request)$/.test(fn);
+    if (fn === 'goto') return /(^|\.)page\.$/i.test(q);
+    return false;
+  }
+  function toolSsrf(m, ctx) {
+    const py = /\.py$/i.test(ctx.path), t = ctx.text;
+    if (!ssrfSink(m[1], m[2], py) || TOOL_SSRF_GUARD.test(t)) return false;
+    if (!py && isComment(t.slice(t.lastIndexOf('\n', ctx.offset - 1) + 1, ctx.offset + 1))) return false;
+    const open = ctx.offset + m[0].length - m[3].length - 1, close = matchParen(t, open);
+    if (close < 0 || close - open > 1500) return false;
+    const first = (splitTop(t.slice(open + 1, close))[0] || '').trim();
+    if (!first) return false;
+    for (const lib of ['mcp', 'ai']) {
+      if (!TOOL_LIBS[lib].test(t)) continue;
+      const names = mcpNamesAt(t, py, ctx.offset, lib);
+      if (!names.size) continue;
+      const ref = new RegExp('(?<![\\w$.])(' + [...names].map(n => n.replace(/\$/g, '\\$')).join('|') + ')\\b');
+      if (ref.test(first) && !hostFixed(first, ref)) return 'high';
+    }
+    return false;
+  }
+  // الدومين ثابت والمتغير في المسار أو الـ query بس (https://api.x/p/${id} أو BASE + id) = مش SSRF
+  function hostFixed(s, ref) {
+    if (/^(?:f|r|rf|fr)?(["'`])https?:\/\/[^\/"'`${}]+[\/?#]/i.test(s)) return true;
+    let mm = s.match(/^`\$\{\s*([\w$.]+)\s*\}\// ) || s.match(/^f["']\{([\w.]+)\}\//) || s.match(/^([\w$.]+)\s*\+/);
+    return !!mm && !ref.test(mm[1]) && /^[A-Z_$][A-Z0-9_$.]*$|base|api|host|origin|endpoint|root/i.test(mm[1]);
+  }
+
+  /* ---------- Firebase Remote Config ---------- */
+  const RC_LIB = /FirebaseRemoteConfig|firebase_remote_config|firebase\/remote-config|remote-config|\bremoteConfig\b|\bRemoteConfig\b|remote_config/;
+  const RC_SECRET = /secret|private[_-]?key|service[_-]?(?:role|account)|passw(?:or)?d|api[_-]?key|apikey|access[_-]?(?:key|token)|auth[_-]?token|bearer|client[_-]?secret|webhook|credential|sk[_-]?live|(?:^|[_-])token$/i;
+  const RC_PUBLIC = /publishable|public|anon|site[_-]?key|recaptcha|maps|places|[_-]id$|[_-](?:url|endpoint|enabled|version|model|name|label|title|text|header|length|expiry|ttl)$/i;
+  // اسم الباراميتر: نص صريح أو ثابت متعرّف في نفس الملف (حتى لو متقسم 'a' 'b' أو 'a' + 'b')
+  function rcKeyName(arg, text) {
+    arg = arg.trim().replace(/\.(?:rawValue|name|key|value)$/, '');
+    let mm = arg.match(/^(['"`])([^'"`\n]+)\1$/);
+    if (mm) return mm[2];
+    mm = arg.match(/^(?:[A-Za-z_$][\w$]*\s*\.\s*)*([A-Za-z_$][\w$]*)$/);
+    if (!mm) return null;
+    const n = mm[1].replace(/\$/g, '\\$');
+    const d = text.match(new RegExp('(?<![\\w$.])' + n + '\\s*(?::\\s*[\\w<>?]+\\s*)?=(?![=>])\\s*((?:[\'"][^\'"\\n]*[\'"]\\s*\\+?\\s*)+)'))
+      || text.match(new RegExp('\\bcase\\s+' + n + '\\s*=\\s*((?:"[^"\\n]*"))'));
+    return d ? [...d[1].matchAll(/['"]([^'"\n]*)['"]/g)].map(x => x[1]).join('') : null;
+  }
+  function rcRecv(recv, t) {
+    const last = recv.replace(/\(\)$/, '').split(/\s*[?!]?\.\s*/).pop();
+    if (/remote_?config|^_?rc$/i.test(last) || /RemoteConfig/.test(recv)) return true;
+    if (/^(prefs|preferences|sharedPreferences|storage|box|bundle|intent|extras|json|map|cursor|args|arguments|params|headers|settings|env|dotenv)$/i.test(last)) return false;
+    const n = last.replace(/\$/g, '\\$');
+    return new RegExp('(?<![\\w$.])' + n + '\\b[^\\n;]{0,80}?(?:FirebaseRemoteConfig|RemoteConfig|remoteConfig|getRemoteConfig)|(?:FirebaseRemoteConfig|RemoteConfig)\\??\\s+' + n + '\\b').test(t);
+  }
+  function rcSecret(m, ctx) {
+    const t = ctx.text, cfg = /\.(json|xml|plist)$/i.test(ctx.path);
+    let name;
+    if (m[8] != null || m[9] != null) { if (!cfg) return false; name = m[8] ?? m[9]; }
+    else if (cfg || !RC_LIB.test(t)) return false;
+    else if (m[2] != null) { if (!rcRecv(m[1], t)) return false; name = rcKeyName(m[3], t); }
+    else if (m[4] != null) { if (!/firebase\/remote-config|@react-native-firebase\/remote-config/.test(t)) return false; name = rcKeyName(m[5], t); }
+    else name = rcKeyName(m[7], t);
+    if (!name || !RC_SECRET.test(name) || RC_PUBLIC.test(name)) return false;
+    return new RegExp('(?:^|[_.-])(?:' + AI_VENDORS + ')(?:[_.-]|$)', 'i').test(name) || /secret|private|service|passw|webhook|credential|sk[_-]?live/i.test(name) ? 'high' : 'medium';
+  }
+
+  /* ---------- OIDC بتاع GitHub Actions في AWS ---------- */
+  const GH_OIDC = /token\.actions\.githubusercontent\.com/;
+  const OTHER_OIDC = /\beks\b|oidc\.eks|cognito|app\.terraform\.io|gitlab|bitbucket|circleci|accounts\.google|sts\.windows|azure|buildkite|\bcluster\b/i;
+  const indentOf = l => l.match(/^[ \t]*/)[0].length;
+  // الـ statement اللي فيه الـ AssumeRoleWithWebIdentity: { } في JSON / HCL / JS، وعنصر الـ list في YAML
+  function oidcBlock(t, off, kind) {
+    if (kind === 'paren') {
+      const open = t.indexOf('(', off), close = matchParen(t, open);
+      return close > open ? { start: open, text: t.slice(open, close + 1) } : null;
+    }
+    if (kind === 'yaml') {
+      const lines = t.split('\n');
+      let pos = 0, li = 0;
+      while (li < lines.length && pos + lines[li].length < off) { pos += lines[li].length + 1; li++; }
+      let s = -1, minInd = indentOf(lines[li].replace(/-\s+/, '  '));
+      if (/^\s*-\s+[\w"'.-]+\s*:(?:\s|$)/.test(lines[li])) s = li;
+      for (let k = li - 1; s < 0 && k >= 0; k--) {
+        const l = lines[k];
+        if (!l.trim() || /^\s*#/.test(l)) continue;
+        const ind = indentOf(l);
+        if (ind < minInd) { if (/^\s*-\s/.test(l)) s = k; else minInd = ind; }
+      }
+      if (s < 0) return null;
+      const base = indentOf(lines[s]);
+      let e = s + 1;
+      while (e < lines.length && (!lines[e].trim() || indentOf(lines[e]) > base || /^\s*#/.test(lines[e]))) e++;
+      let start = 0;
+      for (let k = 0; k < s; k++) start += lines[k].length + 1;
+      return { start, text: lines.slice(s, e).join('\n') };
+    }
+    let d = 0;
+    for (let k = off; k >= 0; k--) {
+      const ch = t[k];
+      if (ch === '}') d++;
+      else if (ch === '{') {
+        if (d === 0) { const e = matchPair(t, k, '{', '}'); return e > k ? { start: k, text: t.slice(k, e + 1) } : null; }
+        d--;
+      }
+    }
+    return null;
+  }
+  function oidcSubSev(v, like) {
+    if (!like || !/[*?]/.test(v)) return null;
+    if (/^\*+$/.test(v) || /^repo:[^/]*[*?]/.test(v)) return 'critical';
+    if (/^repo:[^:]*[*?]/.test(v)) return 'high';
+    if (/^repo:[^/:]+\/[^:*?]+:\*$/.test(v)) return 'medium';
+    return null;
+  }
+  function oidcTrust(m, ctx) {
+    const t = ctx.text, js = /\.(m?js|cjs|ts)$/i.test(ctx.path), yaml = /\.(ya?ml|template)$/i.test(ctx.path) && !/^\s*[{[]/.test(t);
+    const paren = /Principal\s*\($/.test(m[0]);
+    if (js && !paren && /(?:OpenIdConnect|WebIdentity|Federated)Principal\s*\(/.test(t)) return null;
+    const b = oidcBlock(t, ctx.offset, paren ? 'paren' : yaml ? 'yaml' : 'brace');
+    if (!b) return null;
+    const B = b.text;
+    if (!GH_OIDC.test(B) && (!GH_OIDC.test(t) || OTHER_OIDC.test(B))) return null;
+    if (/:(?:repository|repository_id|repository_owner_id|job_workflow_ref|environment)\b["']?\s*[:=]/.test(B)) return null; // claims مخصوصة بتحدد الريبو
+    const rank = s => SEV_ORDER.indexOf(s);
+    let worst = null, any = false;
+    const fixes = [];
+    for (const x of B.matchAll(/:sub\b(?![\w-])/g)) {
+      any = true;
+      const before = B.slice(Math.max(0, x.index - 400), x.index);
+      const ops = [...before.matchAll(/\b(?:ForAnyValue:|ForAllValues:)?String(Not)?(Equals|Like)(?:IgnoreCase)?(?:IfExists)?\b/g)];
+      const op = ops.length ? ops[ops.length - 1] : null;
+      const like = !!op && op[2] === 'Like' && !op[1];
+      const lineBefore = B.slice(B.lastIndexOf('\n', x.index) + 1, x.index);
+      let rest = B.slice(x.index + 4, x.index + 600), raw = '', rawAt = x.index + 4;
+      if (/\bvariable\s*=/.test(lineBefore)) {
+        const v = rest.match(/\bvalues\s*=\s*\[([^\]]*)\]/);
+        if (v) { raw = v[1]; rawAt += v.index + v[0].indexOf('[') + 1; }
+      } else {
+        const v = rest.match(yaml ? /^["']?[ \t]*[:=][ \t]*(\[[^\]]*\]|"[^"\n]*"|'[^'\n]*'|[^\n]*)/ : /^["']?\s*[:=]\s*(\[[^\]]*\]|"[^"\n]*"|'[^'\n]*'|[^\n,}]*)/);
+        if (v) { raw = v[1]; rawAt += v[0].length - v[1].length; }
+        if (!raw.trim() && yaml) {
+          const li = rest.match(/^[^\n]*\n((?:[ \t]*-[^\n]*\n?)+)/);
+          if (li) { raw = li[1]; rawAt += li.index + li[0].length - li[1].length; }
+        }
+      }
+      const vals = [];
+      for (const q of raw.matchAll(/"([^"\n]*)"|'([^'\n]*)'/g)) vals.push({ v: q[1] ?? q[2], at: rawAt + q.index + 1 });
+      if (!vals.length && raw.trim()) for (const q of raw.matchAll(/(?:^|\n|\[|,)\s*(?:-\s*)?(?:!Sub\s+)?([^\s,\]\n]+)/g)) vals.push({ v: q[1], at: rawAt + q.index + q[0].length - q[1].length });
+      for (const { v, at } of vals) {
+        const s = oidcSubSev(v, like);
+        if (!s) continue;
+        if (!worst || rank(s) < rank(worst)) worst = s;
+        if (s === 'medium') fixes.push({ start: b.start + at, end: b.start + at + v.length, from: v, to: v.replace(/:\*$/, ':ref:refs/heads/main') });
+      }
+    }
+    if (!any) return { sev: 'critical', fixes: [] };
+    return worst ? { sev: worst, fixes: worst === 'medium' ? fixes : [] } : null;
   }
 
 
@@ -1824,6 +2013,26 @@ const Kashef = (() => {
 
     'mcp-tool-sink': c => toolSinkFix(c, 'mcp'),
     'ai-tool-sink': c => toolSinkFix(c, 'ai'),
+    'tool-ssrf': c => {
+      const l = lang(c.path);
+      if (l !== 'js' && l !== 'py') return null;
+      const open = c.offStart + c.m[0].length - c.m[3].length - 1, close = matchParen(c.text, open);
+      if (close < 0) return null;
+      const first = splitTop(c.text.slice(open + 1, close))[0], lead = first.length - first.trimStart().length, arg = first.trim();
+      if (!arg) return null;
+      const at = open + 1 + lead;
+      const helper = l === 'js'
+        ? "// RADAR: بيمنع السيرفر يطلب عناوين داخلية (SSRF)\nfunction radarSafeUrl(input) {\n  const url = new URL(String(input));\n  const host = url.hostname.replace(/^\\[|\\]$/g, '');\n  if (!/^https?:$/.test(url.protocol) || /^(localhost|0\\.0\\.0\\.0|127\\.|10\\.|192\\.168\\.|169\\.254\\.|172\\.(1[6-9]|2\\d|3[01])\\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i.test(host) || /^\\d+$/.test(host)) throw new Error('URL not allowed');\n  return url.toString();\n}\n\n"
+        : "# RADAR: بيمنع السيرفر يطلب عناوين داخلية (SSRF)\nimport ipaddress as _radar_ip, socket as _radar_socket\nfrom urllib.parse import urlparse as _radar_urlparse\n\ndef _radar_safe_url(url):\n    u = _radar_urlparse(str(url))\n    if u.scheme not in ('http', 'https') or not u.hostname:\n        raise ValueError('URL not allowed')\n    for info in _radar_socket.getaddrinfo(u.hostname, None):\n        ip = _radar_ip.ip_address(info[4][0])\n        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:\n            raise ValueError('URL not allowed')\n    return url\n\n";
+      return { start: at, end: at + arg.length, from: arg, to: (l === 'js' ? 'radarSafeUrl(' : '_radar_safe_url(') + arg + ')', safe: false,
+        note: 'الرابط اللي الموديل كتبه بيعدي على فحص بيرفض localhost والشبكات الداخلية وعنوان مفاتيح السحابة (169.254.169.254). لو الأداة محتاجة دومينات معيّنة بس، حط قايمة مسموحة أحسن، وخلّي redirect: "manual".',
+        extra: [top(c, helper, 'radar-safe-url-' + l)] };
+    },
+    'oidc-trust-wide': c => {
+      const o = oidcTrust(c.m, { path: c.path, text: c.text, offset: c.offStart });
+      if (!o || o.sev !== 'medium' || o.fixes.length !== 1) return null;
+      return { ...o.fixes[0], safe: false, note: 'الـ Role بقى للفرع main بس بدل أي فرع أو tag. لو بتنشر من environment استخدم repo:<org>/<repo>:environment:production، وحط protection rules عليه.' };
+    },
     'supabase-no-rls': c => {
       const t = c.text, name = sqlName(c.m[1]);
       const open = t.indexOf('(', c.offEnd);

@@ -62,7 +62,8 @@ const fxScan = fixCheck('fixtures', fx);
 const MUST = ['aws-key', 'stripe-live', 'ai-key', 'db-url', 'jwt-secret', 'env-file', 'sql-injection', 'cmd-injection', 'eval', 'inner-html', 'fs-open-write', 'fs-test-mode', 'rtdb-open',
   'android-debuggable', 'ssl-proceed', 'trust-all', 'webview-file', 'ats-off', 'dart-bad-cert', 'php-eval', 'php-xss', 'unsafe-deserialize', 'tls-off', 'cors-creds', 'nosql-injection', 'path-traversal',
   'gha-injection', 'ai-key-client', 'llm-output-sink', 'gha-untrusted-output', 'intent-redirect', 'agent-autorun', 'mcp-tool-sink', 'fn-no-auth',
-  'supabase-no-rls', 'supabase-open-policy', 'supabase-key-client', 'supabase-secret', 'ai-tool-sink'];
+  'supabase-no-rls', 'supabase-open-policy', 'supabase-key-client', 'supabase-secret', 'ai-tool-sink',
+  'remote-config-secret', 'oidc-trust-wide', 'tool-ssrf'];
 const fxRules = new Set(fxScan.findings.map(f => f.rule));
 const missing = MUST.filter(r => !fxRules.has(r));
 ok(!missing.length, `fixtures: كل القواعد الأساسية لسه بتمسك (${MUST.length - missing.length}/${MUST.length})${missing.length ? ' — ناقص: ' + missing.join(', ') : ''}`);

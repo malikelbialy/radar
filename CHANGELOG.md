@@ -1,5 +1,12 @@
 # سجل تحديثات RADAR
 
+## 2026.12.25
+- **مفاتيح سرية في Firebase Remote Config** (`remote-config-secret`): `getString` / `getValue` / `remoteConfig["..."]` في Flutter و Android و iOS والويب لباراميتر اسمه مفتاح أو سر (`groq_api_key`، `stripe_secret`، `bot_token` …) — حتى لو الاسم متعرّف في ثابت تاني أو متقسم على نصين زي `'assistant_groq_' 'api_key'`. وكمان `remoteconfig.template.json` و `remote_config_defaults.xml`. القيم دي بتتبعت لأي حد معاه الـ API key بتاع التطبيق — زي التطبيقات اللي سرّبت مفاتيحها السنة دي.
+- **Role في AWS بيثق في GitHub Actions بزيادة** (`oidc-trust-wide`): trust policy فيها `sts:AssumeRoleWithWebIdentity` من غير شرط `:sub` (أي ريبو في الدنيا)، أو `StringLike` بـ `repo:org/*` (أي ريبو في الـ org)، أو `repo:org/repo:*` (أي فرع) — في Terraform (حتى لو الـ issuer جاي من `local`) و JSON و CloudFormation و CDK، ومن غير ما يلخبط بين GitHub و EKS / Bitbucket. ده الطريق اللي هجوم UNC6426 خد بيه AWS admin. ومع إصلاح تلقائي بيقصر الـ Role على فرع main. (RADAR بقى بيقرا ملفات `.tf` كمان.)
+- **SSRF من أدوات الـ AI و MCP** (`tool-ssrf`): أداة في AI SDK أو LangChain أو MCP بتعمل `fetch` / `axios` / `requests.get` / `httpx` / `page.goto` برابط كاتبه الموديل، حتى لو عن طريق دالة مساعدة أو `new URL(...)`. فحص `http/https` أو `z.string().url()` مش بيتحسب حماية، والرابط اللي الدومين بتاعه ثابت (`https://api.x/p/${id}`) مبيتمسكش. مع إصلاح تلقائي بيرفض localhost والشبكات الداخلية و 169.254.169.254.
+- المعمل زاد 3 ثغرات صعبة: مفتاح Groq بتاع المساعد في Remote Config واسمه متقسم، و Role نشر الموقع على AWS بيثق في `repo:${var.github_owner}/*`، ووكيل استيراد منتجات بـ AI SDK بيفتح أي رابط الموديل يكتبه.
+- النتايج: المعمل 43/43، والاختبار الأعمى 21/21، والإنذارات الكاذبة 2 (منخفضة) في حوالي 30,700 سطر (زودنا موديول OIDC بتاع terraform-aws-iam وأمثلة Remote Config الرسمية لـ Android و Flutter).
+
 ## 2026.12.19
 - **Supabase من غير RLS** (`supabase-no-rls`): أي `create table` في schema public ومفيش `enable row level security` ليه — RADAR بيدوّر في كل الـ migrations مش الملف بس، وبيفرّق بين أسماء الجداول المتشابهة. مع إصلاح تلقائي بيضيف سطر تفعيل RLS في نفس الـ migration.
 - **Policies مفتوحة في Supabase** (`supabase-open-policy`): update / delete / all شرطها `true` أو `auth.uid() is not null` أو `auth.role() = 'authenticated'` — يعني أي يوزر مسجّل يعدّل صفوف غيره. الإصلاح بيربط الشرط بعمود صاحب الصف لو مكتوب في `with check` أو في policy تانية.

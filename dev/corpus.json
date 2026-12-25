@@ -1,19 +1,54 @@
 {
   "vulnerable": {
-    "OWASP/NodeGoat/master/app/routes/contributions.js": ["eval"],
-    "OWASP/NodeGoat/master/app/routes/research.js": ["ssrf"],
-    "OWASP/NodeGoat/master/app/routes/index.js": ["open-redirect"],
-    "OWASP/NodeGoat/master/app/data/allocations-dao.js": ["nosql-where"],
-    "appsecco/dvna/master/core/appHandler.js": ["sql-injection", "cmd-injection", "open-redirect", "xxe", "eval-lib", "unsafe-deserialize"],
-    "appsecco/dvna/master/server.js": ["cookie-flags"],
-    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/AndroidManifest.xml": ["android-exported", "android-backup"],
-    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/DoLogin.java": ["android-log-secret", "android-prefs-secret"],
-    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/CryptoClass.java": ["hardcoded-crypto-key"],
-    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/MyBroadCastReceiver.java": ["world-readable"],
-    "oversecured/ovaa/master/app/src/main/java/oversecured/ovaa/activities/LoginActivity.java": ["intent-redirect"],
-    "harishsg993010/damn-vulnerable-MCP-server/main/challenges/hard/challenge9/server.py": ["mcp-tool-sink"],
-    "harishsg993010/damn-vulnerable-MCP-server/main/challenges/easy/challenge3/server.py": ["mcp-tool-sink"],
-    "WithSecureLabs/damn-vulnerable-llm-agent/main/transaction_db.py": ["sql-injection"]
+    "OWASP/NodeGoat/master/app/routes/contributions.js": [
+      "eval"
+    ],
+    "OWASP/NodeGoat/master/app/routes/research.js": [
+      "ssrf"
+    ],
+    "OWASP/NodeGoat/master/app/routes/index.js": [
+      "open-redirect"
+    ],
+    "OWASP/NodeGoat/master/app/data/allocations-dao.js": [
+      "nosql-where"
+    ],
+    "appsecco/dvna/master/core/appHandler.js": [
+      "sql-injection",
+      "cmd-injection",
+      "open-redirect",
+      "xxe",
+      "eval-lib",
+      "unsafe-deserialize"
+    ],
+    "appsecco/dvna/master/server.js": [
+      "cookie-flags"
+    ],
+    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/AndroidManifest.xml": [
+      "android-exported",
+      "android-backup"
+    ],
+    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/DoLogin.java": [
+      "android-log-secret",
+      "android-prefs-secret"
+    ],
+    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/CryptoClass.java": [
+      "hardcoded-crypto-key"
+    ],
+    "dineshshetty/Android-InsecureBankv2/master/InsecureBankv2/app/src/main/java/com/android/insecurebankv2/MyBroadCastReceiver.java": [
+      "world-readable"
+    ],
+    "oversecured/ovaa/master/app/src/main/java/oversecured/ovaa/activities/LoginActivity.java": [
+      "intent-redirect"
+    ],
+    "harishsg993010/damn-vulnerable-MCP-server/main/challenges/hard/challenge9/server.py": [
+      "mcp-tool-sink"
+    ],
+    "harishsg993010/damn-vulnerable-MCP-server/main/challenges/easy/challenge3/server.py": [
+      "mcp-tool-sink"
+    ],
+    "WithSecureLabs/damn-vulnerable-llm-agent/main/transaction_db.py": [
+      "sql-injection"
+    ]
   },
   "clean": [
     "expressjs/express/master/lib/response.js",
@@ -41,6 +76,9 @@
     "supabase/supabase/master/examples/slack-clone/nextjs-slack-clone/full-schema.sql",
     "langchain-ai/langchain/master/libs/core/langchain_core/tools/base.py",
     "openai/openai-agents-python/main/src/agents/tool.py",
-    "openai/openai-agents-js/main/packages/agents-core/src/tool.ts"
+    "openai/openai-agents-js/main/packages/agents-core/src/tool.ts",
+    "terraform-aws-modules/terraform-aws-iam/master/modules/iam-role/main.tf",
+    "firebase/quickstart-android/master/config/app/src/main/java/com/google/samples/quickstart/config/kotlin/MainActivity.kt",
+    "firebase/flutterfire/main/packages/firebase_remote_config/firebase_remote_config/example/lib/home_page.dart"
   ]
 }
